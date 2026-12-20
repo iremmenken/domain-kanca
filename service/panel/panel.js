@@ -39,7 +39,19 @@ function levelCell(level, text) {
   return td;
 }
 function busy(form, on) {
-  form.querySelector("button[type=submit]").disabled = on;
+  const b = form.querySelector("button[type=submit]");
+  b.disabled = on;
+  if (on) {
+    b.dataset.label = b.textContent;
+    b.textContent = "Denetleniyor…";
+  } else if (b.dataset.label) b.textContent = b.dataset.label;
+}
+function download(name, text, type) {
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 // --- sekmeler (adres çubuğundaki #sekme ile doğrudan açılabilir) ---
@@ -201,12 +213,7 @@ function renderDetail(r) {
 }
 $("d-download").addEventListener("click", () => {
   if (!lastReport) return;
-  const blob = new Blob([JSON.stringify({ olusturma: new Date().toISOString(), ...lastReport }, null, 2)], { type: "application/json" });
-  const a = el("a", { href: URL.createObjectURL(blob), download: "oltalama-raporu.json" });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  download("oltalama-raporu.json", JSON.stringify({ olusturma: new Date().toISOString(), ...lastReport }, null, 2), "application/json");
 });
 
 function renderResult(r) {
@@ -216,6 +223,7 @@ function renderResult(r) {
   renderAnatomy(r.parcalar || fallbackParts($("url").value.trim()));
   $("r-score").textContent = tr(r.risk_puani, 1);
   $("r-level").textContent = r.duzey_etiketi;
+  $("r-reason").textContent = r.ozet && r.ozet.neden ? "Başlıca neden: " + r.ozet.neden.charAt(0).toLocaleLowerCase("tr-TR") + r.ozet.neden.slice(1) + "." : "";
   renderScale(r.risk_puani);
   $("r-notes").replaceChildren(...r.notlar.map((n) => el("li", { textContent: n })));
   const max = Math.max(...r.en_etkili_ozellikler.map((f) => Math.abs(f.katki)), 1e-9);
@@ -238,9 +246,15 @@ function renderResult(r) {
 function renderChecks() {
   $("history-wrap").hidden = checks.length === 0;
   $("history").tBodies[0].replaceChildren(
-    ...checks.map((h) =>
-      el("tr", {}, el("td", { className: "url", textContent: h.url }), el("td", { className: "num", textContent: tr(h.risk_puani, 1) }), levelCell(h.duzey, h.duzey_etiketi))
-    )
+    ...checks.map((h) => {
+      const open = el("button", { type: "button", className: "rowlink", textContent: h.url });
+      open.addEventListener("click", () => {
+        $("url").value = h.url;
+        renderResult(h);
+        $("check-result").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      return el("tr", {}, el("td", { className: "url" }, open), el("td", { className: "num", textContent: tr(h.risk_puani, 1) }), levelCell(h.duzey, h.duzey_etiketi));
+    })
   );
 }
 $("check-form").addEventListener("submit", async (ev) => {
@@ -270,6 +284,27 @@ document.querySelectorAll("[data-example]").forEach((b) =>
 );
 
 // --- toplu denetim ---
+let batchRows = [];
+function renderBatch() {
+  const want = $("batch-filter").value;
+  const rows = batchRows.filter((s) => !want || (s.gecerli ? s.duzey === want : want === "gecersiz"));
+  $("batch-empty").hidden = rows.length > 0;
+  $("batch-wrap").hidden = rows.length === 0;
+  $("batch-table").tBodies[0].replaceChildren(
+    ...rows.map((s) =>
+      s.gecerli
+        ? el("tr", {}, el("td", { className: "url", textContent: s.url }), el("td", { className: "url dom", textContent: s.kayitli_alan_adi || "" }), el("td", { textContent: s.neden || (s.notlar[0] ? "Kısaltılmış bağlantı" : "–") }), el("td", { className: "num", textContent: tr(s.risk_puani, 1) }), levelCell(s.duzey, s.duzey_etiketi))
+        : el("tr", {}, el("td", { className: "url", textContent: s.url }), el("td", { textContent: "–" }), el("td", { textContent: "Adres http veya https ile başlayan geçerli bir adres değil" }), el("td", { className: "num", textContent: "–" }), el("td", { textContent: "Geçersiz adres" }))
+    )
+  );
+}
+$("batch-filter").addEventListener("change", renderBatch);
+$("batch-csv").addEventListener("click", () => {
+  const q = (v) => '"' + String(v ?? "").replaceAll('"', '""') + '"';
+  const lines = [["adres", "gercek_alan_adi", "baslica_neden", "risk_puani", "duzey"].join(";")];
+  for (const s of batchRows) lines.push([q(s.url), q(s.kayitli_alan_adi), q(s.neden), s.gecerli ? String(s.risk_puani).replace(".", ",") : "", q(s.gecerli ? s.duzey_etiketi : "Geçersiz adres")].join(";"));
+  download("toplu-denetim.csv", "\ufeff" + lines.join("\r\n"), "text/csv;charset=utf-8");
+});
 $("batch-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const urls = $("batch-urls").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
@@ -281,6 +316,7 @@ $("batch-form").addEventListener("submit", async (ev) => {
     const { sonuclar } = await api("/v1/batch", { urls });
     const order = { yuksek: 0, orta: 1, belirsiz: 2, dusuk: 3 };
     sonuclar.sort((a, b) => (a.gecerli ? order[a.duzey] : 4) - (b.gecerli ? order[b.duzey] : 4) || (b.risk_puani || 0) - (a.risk_puani || 0));
+    batchRows = sonuclar;
     const count = (lv) => sonuclar.filter((s) => s.gecerli && s.duzey === lv).length;
     const stat = (k, v) => el("div", { className: "stat" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v }));
     $("batch-summary").hidden = false;
@@ -292,14 +328,9 @@ $("batch-form").addEventListener("submit", async (ev) => {
       stat("Düşük risk", count("dusuk")),
       stat("Geçersiz", sonuclar.filter((s) => !s.gecerli).length)
     );
-    $("batch-wrap").hidden = false;
-    $("batch-table").tBodies[0].replaceChildren(
-      ...sonuclar.map((s) =>
-        s.gecerli
-          ? el("tr", {}, el("td", { className: "url", textContent: s.url }), el("td", { className: "num", textContent: Math.round(s.risk_puani) }), levelCell(s.duzey, s.duzey_etiketi))
-          : el("tr", {}, el("td", { className: "url", textContent: s.url }), el("td", { className: "num", textContent: "–" }), el("td", { textContent: "Geçersiz adres" }))
-      )
-    );
+    $("batch-tools").hidden = false;
+    $("batch-filter").value = "";
+    renderBatch();
   } catch (e) {
     setError("batch-error", e.message);
   } finally {
@@ -314,19 +345,33 @@ $("tr-form").addEventListener("submit", async (ev) => {
   busy(ev.target, true);
   try {
     const { sonuclar } = await api("/v1/transform", { url: $("tr-url").value.trim() });
+    const base = sonuclar[0];
+    // Kısaltma bir kaçınma değil, bilgi kaybıdır; özet cümlesinde ayrı tutulur.
+    const variants = sonuclar.slice(1).filter((s) => s.donusum !== "shortener");
+    const kept = variants.filter((s) => s.duzey === base.duzey).length;
+    const worst = variants.reduce((m, s) => (s.risk_puani < m.risk_puani ? s : m), variants[0]);
+    const drop = base.risk_puani - worst.risk_puani;
+    $("tr-summary").hidden = false;
+    $("tr-summary").textContent =
+      "Özgün adres " + tr(base.risk_puani, 1) + " puanla " + base.duzey_etiketi.toLocaleLowerCase("tr-TR") + " düzeyinde. " +
+      variants.length + " gizleme yönteminin " + kept + " tanesinde düzey değişmedi. " +
+      (drop > 0.05 ? "Puanı en çok düşüren yöntem " + worst.ad.toLocaleLowerCase("tr-TR") + " oldu (" + tr(drop, 1) + " puan)." : "Hiçbir yöntem puanı düşürmedi.");
     $("tr-wrap").hidden = false;
     $("tr-table").tBodies[0].replaceChildren(
-      ...sonuclar.map((s) => {
+      ...sonuclar.map((s, i) => {
         const name = el("td", { textContent: s.ad });
         if (s.egitimde_goruldu !== null) {
-          const note = s.donusum === "shortener" ? "kural ile işaretlenir" : s.egitimde_goruldu ? "eğitimde görüldü" : "eğitimde görülmedi";
+          const note = s.donusum === "shortener" ? "hedef gizlenir; Belirsiz gösterilir" : s.egitimde_goruldu ? "model eğitimde gördü" : "model eğitimde görmedi";
           name.append(el("span", { className: "sub", textContent: note }));
         }
-        return el("tr", {}, name, el("td", { className: "url", textContent: s.url }), el("td", { className: "num", textContent: Math.round(s.risk_puani) }), levelCell(s.duzey, s.duzey_etiketi));
+        const d = s.risk_puani - base.risk_puani;
+        const delta = el("td", { className: "num " + (i === 0 || Math.abs(d) < 0.05 ? "" : d < 0 ? "worse" : "better"), textContent: i === 0 ? "–" : Math.abs(d) < 0.05 ? "0" : (d > 0 ? "+" : "−") + tr(Math.abs(d), 1) });
+        return el("tr", {}, name, el("td", { className: "url", textContent: s.url }), el("td", { className: "num", textContent: tr(s.risk_puani, 1) }), delta, levelCell(s.duzey, s.duzey_etiketi));
       })
     );
   } catch (e) {
     $("tr-wrap").hidden = true;
+    $("tr-summary").hidden = true;
     setError("tr-error", e.message);
   } finally {
     busy(ev.target, false);

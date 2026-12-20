@@ -124,9 +124,17 @@ class Predictor:
         level = "yuksek" if s > self.t_high else "orta" if s > self.t_med else "dusuk"
         notes = []
         if is_shortener(parts):
-            level = "belirsiz" if level == "dusuk" else level
-            notes.append("Kısaltılmış bağlantı: hedef adres URL metninden anlaşılamaz, dikkatli olun.")
-        res = {"risk_puani": round(100 * s, 1), "duzey": level, "duzey_etiketi": LEVELS[level],
+            # Kısaltılmış adresin hedefi metinden anlaşılamaz: model puanı ne olursa olsun düzey "Belirsiz"dir.
+            level = "belirsiz"
+            notes.append("Kısaltılmış bağlantı: asıl hedef adres metninden anlaşılamaz. Puan yalnızca kısaltılmış "
+                         "adrese aittir; bu yüzden düzey Belirsiz olarak gösterilir.")
+        from . import detail as d
+        found = d.findings(parts, feats)
+        risky = [b for b in found if b["siddet"] in ("uyari", "dikkat")]
+        summary = {"neden": risky[0]["baslik"] if risky else None,
+                   "uyari": sum(b["siddet"] == "uyari" for b in found),
+                   "dikkat": sum(b["siddet"] == "dikkat" for b in found)}
+        res = {"ozet": summary, "risk_puani": round(100 * s, 1), "duzey": level, "duzey_etiketi": LEVELS[level],
                "en_etkili_ozellikler": self.explainer.top(x) if explain else [],
                "notlar": notes, "model_surumu": self.version, "sistem": self.system, "llm_kullanildi": used_llm,
                # adresin bölümleri: panel, gerçek (kayıtlı) alan adını vurgulamak için kullanır
@@ -134,9 +142,8 @@ class Predictor:
                             "kayitli_alan_adi": parts.registered_domain or parts.host,
                             "kapi": parts.port, "yol": parts.path, "sorgu": parts.query, "ip": parts.is_ip}}
         if detail:
-            from . import detail as d
             band = (self.lo, self.hi) if self.system == "cascade" else None
-            res["ayrinti"] = {"adres": d.address_parts(parts), "bulgular": d.findings(parts, feats),
+            res["ayrinti"] = {"adres": d.address_parts(parts), "bulgular": found,
                               "puan": d.score_story(self.system, f_score, l_score, s, self.t_med, self.t_high, band),
                               "ozellikler": self.explainer.ranked(x), "kullanilmayan_ozellikler": self.explainer.unused(x),
                               "oneriler": d.ADVICE[level]}

@@ -173,7 +173,7 @@ def write_report(model_version: str):
     A(f"**URL kısaltma.** Kısaltılmış bir adresin hedefi sayfa ziyaret edilmeden anlaşılamaz; bu nedenle model puanı "
       f"bu durumda bilgi taşımaz (seçilen modelin kısaltılmış oltalama adreslerindeki duyarlılığı {pct(sh)}). "
       "Sistem bunu bir model başarısı gibi sunmak yerine kural olarak ele alır: bilinen kısaltma servislerindeki "
-      "adresler en az \"Belirsiz\" düzeyiyle ve açıklayıcı bir notla gösterilir.\n")
+      "adresler model puanından bağımsız olarak \"Belirsiz\" düzeyiyle ve açıklayıcı bir notla gösterilir.\n")
 
     A("## 6. Özellik tabanlı, LLM tabanlı, kademeli ve birleşik yaklaşımın karşılaştırması\n")
     rows = []

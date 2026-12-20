@@ -91,6 +91,7 @@ button.link { appearance: none; border: 0; background: none; padding: 0; margin:
 /* ---------- sonuç ---------- */
 .result { --tone: var(--unk); --tone-bg: var(--unk-bg); max-width: 860px; margin-top: 28px; background: var(--surface);
   border: 1px solid var(--line); border-top: 5px solid var(--tone); border-radius: 0 0 6px 6px; padding: 26px 28px 22px; }
+td[data-level="belirsiz"], .result[data-level="belirsiz"] { --tone: var(--unk); --tone-bg: var(--unk-bg); }
 .result[data-level="dusuk"], td[data-level="dusuk"], .bar-row[data-level="dusuk"] { --tone: var(--low); --tone-bg: var(--low-bg); }
 .result[data-level="orta"], td[data-level="orta"], .bar-row[data-level="orta"] { --tone: var(--mid); --tone-bg: var(--mid-bg); }
 .result[data-level="yuksek"], td[data-level="yuksek"], .bar-row[data-level="yuksek"] { --tone: var(--high); --tone-bg: var(--high-bg); }
@@ -196,6 +197,17 @@ button.link { appearance: none; border: 0; background: none; padding: 0; margin:
 button.ghost { appearance: none; background: none; border: 1.5px solid var(--accent); color: var(--accent); border-radius: 6px;
   font: 650 14.5px/1 var(--sans); padding: 10px 16px; cursor: pointer; }
 button.ghost:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.reason { margin: 6px 0 0; font-size: 16px; color: var(--ink); max-width: 46ch; }
+.tools { margin-top: 22px; }
+.tools .ghost { margin-left: auto; }
+#tr-summary { margin-top: 20px; }
+button.rowlink { appearance: none; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left;
+  cursor: pointer; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+button.rowlink:hover { text-decoration-color: var(--accent); color: var(--accent); }
+td.dom { font-weight: 650; min-width: 150px; }
+td.worse { color: var(--high); font-weight: 650; }
+td.better { color: var(--low); font-weight: 650; }
 
 /* ---------- tablolar ---------- */
 .table-wrap { overflow-x: auto; margin-top: 12px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); background: var(--surface); }

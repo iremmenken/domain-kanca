@@ -55,7 +55,7 @@
           <p id="r-owner" class="anatomy-note"></p>
         </div>
         <div class="verdict">
-          <div id="r-level" class="level"></div>
+          <div><div id="r-level" class="level"></div><p id="r-reason" class="reason"></p></div>
           <div class="score"><span id="r-score">–</span><span class="of">/ 100 risk puanı</span></div>
         </div>
         <div class="scale" aria-hidden="true">
@@ -111,7 +111,7 @@
 
       <div id="history-wrap" hidden>
         <h3 class="section">Bu oturumda denetlenenler</h3>
-        <p class="caption">Liste yalnızca bu sekmenin belleğindedir; sunucuda tutulmaz.</p>
+        <p class="caption">Bir satıra tıklayınca o adresin sonucu yeniden açılır. Liste yalnızca bu sekmenin belleğindedir; sunucuda tutulmaz.</p>
         <div class="table-wrap"><table id="history"><thead><tr><th>Adres</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
       </div>
     </section>
@@ -129,7 +129,16 @@
       </form>
       <p id="batch-error" class="error" hidden></p>
       <div id="batch-summary" class="stats" hidden></div>
-      <div class="table-wrap" id="batch-wrap" hidden><table id="batch-table"><thead><tr><th>Adres</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
+      <div id="batch-tools" class="row wrap tools" hidden>
+        <label class="inline" for="batch-filter">Göster</label>
+        <select id="batch-filter">
+          <option value="">Tümü</option><option value="yuksek">Yüksek risk</option><option value="orta">Orta risk</option>
+          <option value="belirsiz">Belirsiz</option><option value="dusuk">Düşük risk</option><option value="gecersiz">Geçersiz adres</option>
+        </select>
+        <button type="button" id="batch-csv" class="ghost">Sonuçları indir (CSV)</button>
+      </div>
+      <div class="table-wrap" id="batch-wrap" hidden><table id="batch-table"><thead><tr><th>Adres</th><th>Gerçek alan adı</th><th>Başlıca neden</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
+      <p id="batch-empty" class="caption" hidden>Bu düzeyde adres yok.</p>
     </section>
 
     <!-- Dayanıklılık denemesi -->
@@ -148,7 +157,8 @@
         </div>
       </form>
       <p id="tr-error" class="error" hidden></p>
-      <div class="table-wrap" id="tr-wrap" hidden><table id="tr-table"><thead><tr><th>Dönüşüm</th><th>Sonuç adres</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
+      <p id="tr-summary" class="notice" hidden></p>
+      <div class="table-wrap" id="tr-wrap" hidden><table id="tr-table"><thead><tr><th>Dönüşüm</th><th>Sonuç adres</th><th class="num">Puan</th><th class="num">Değişim</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
     </section>
 
     <!-- Model ve sonuçlar -->

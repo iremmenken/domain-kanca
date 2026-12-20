@@ -136,6 +136,7 @@ class PredictResponse(BaseModel):
     sistem: str
     llm_kullanildi: bool
     parcalar: UrlPartsOut
+    ozet: dict
     gecikme_ms: float
     ayrinti: dict | None = None
 
@@ -207,7 +208,8 @@ def batch(req: BatchRequest, request: Request):
             r = p.predict(u[:MAX_URL_LENGTH], explain=False)
             usage.record(r)
             out.append({"url": u, "gecerli": True, "risk_puani": r["risk_puani"], "duzey": r["duzey"],
-                        "duzey_etiketi": r["duzey_etiketi"], "notlar": r["notlar"]})
+                        "duzey_etiketi": r["duzey_etiketi"], "notlar": r["notlar"],
+                        "kayitli_alan_adi": r["parcalar"]["kayitli_alan_adi"], "neden": r["ozet"]["neden"]})
         except ValueError:
             usage.record(None)
             out.append({"url": u, "gecerli": False})
