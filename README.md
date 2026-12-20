@@ -66,6 +66,8 @@ Paneldeki sekmeler:
 - **Toplu denetim** – 200 adrese kadar liste; düzeye göre sıralı sonuç.
 - **Dayanıklılık denemesi** – girilen adrese kaçınma dönüşümlerini uygular ve her halini puanlar.
 - **Model ve sonuçlar** – başarı ölçütleri, aday sistem karşılaştırması, test tabloları, grafikler.
+- **Derin analiz** – eşik gezgini, puan dağılımı, kalibrasyon, özellik grubu çıkarma, öğrenme eğrisi, dilim
+  sonuçları, kaçırılan adresler ve yanlış alarmlar.
 - **Kullanım** – servis açıldığından beri denetim sayısı, düzey dağılımı, gecikme (yalnızca sayaçlar).
 
 ### REST API
@@ -78,6 +80,7 @@ Paneldeki sekmeler:
 | POST | `/v1/batch` | `{"urls": ["...", "..."]}` → toplu puanlama |
 | POST | `/v1/transform` | `{"url": "..."}` → kaçınma dönüşümleri ve puanları |
 | GET | `/v1/metrics` | Deney sonuçları |
+| GET | `/v1/analysis` | Derin analiz çıktısı |
 | GET | `/v1/stats` | Toplu kullanım sayaçları (URL veya IP içermez) |
 
 Örnek:
@@ -148,6 +151,8 @@ $py = ".venv\Scripts\python"
 & $py -m phishdet.data.prepare data\raw\<tarih>         # temizleme + bölmeler + stats.json
 & $py -m phishdet.train <tarih>                         # modeller + puanlar (LLM'siz: --skip-llm)
 & $py -m phishdet.evaluate "1.0.0+veri.<tarih>"         # ölçütler, gecikme, seçim, deney raporu
+& $py -m phishdet.analysis "1.0.0+veri.<tarih>"         # derin analiz (ablation, kalibrasyon, hata analizi)
+& $py -m phishdet.report "1.0.0+veri.<tarih>"           # raporu derin analiz bölümüyle yeniden üretir
 & $py scripts\make_notebooks.py "1.0.0+veri.<tarih>"    # not defterlerini üretir ve çalıştırır
 ```
 
@@ -157,6 +162,7 @@ $py = ".venv\Scripts\python"
 - `data/processed/<tarih>/stats.json` – temizleme ve bölme istatistikleri
 - `models/<sürüm>/` – modeller, `meta.json` (hiperparametreler, özellik şeması), `selected.json` (servisin kullandığı sistem)
 - `results/<sürüm>/metrics.json` – tüm ölçütler
+- `results/<sürüm>/analysis.json` – derin analiz
 - `reports/deney_raporu.md`, `reports/figures/`
 
 Sürümleme: veri sürümü indirme tarihidir; model sürümü `paket sürümü + veri sürümü` biçimindedir

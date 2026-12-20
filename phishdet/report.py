@@ -34,6 +34,108 @@ def metric_table(M: dict, set_name: str, models: list[str]) -> str:
     return table(["Model"] + [c for _, c in COLS], rows)
 
 
+def deep_analysis(A, D: dict, R: dict):
+    """analysis.json içeriğinden 9. bölümü üretir. Yorum cümleleri sayılardan türetilir."""
+    SETS = {"test": "Normal test", "temporal_test": "Zamansal test", "adv_combined": "Saldırı (birleşik)"}
+    pm = D["puan_modeli"]
+    A("## 9. Derin analiz\n")
+    A(f"Bu bölüm `python -m phishdet.analysis` çıktısından üretilir. Aksi belirtilmedikçe sayılar seçilen puan modeline "
+      f"({label(pm)}) ve normal test kümesine aittir. Hiçbir eşik veya seçim kararı bu bölüme göre verilmemiştir.\n")
+
+    A("### 9.1 Hangi özellik grubu ne kadar işe yarıyor\n")
+    G = D["ozellik_grubu_cikarma"]["gruplar"]
+    A("Özellik tabanlı model (LightGBM + saldırı eğitimi, aynı hiperparametreler) her seferinde bir özellik grubu "
+      "çıkarılarak yeniden eğitilmiştir. Tablo, tüm özelliklerle eğitilen modele göre PR-AUC farkını gösterir; "
+      "eksi değer o grubun katkı sağladığı anlamına gelir.\n")
+    sign = lambda x: ("+" if x > 0 else "−" if x < 0 else "") + tr(abs(x), 4)
+    A(table(["Çıkarılan grup", "Özellik sayısı"] + [f"{v} PR-AUC" for v in SETS.values()] + [f"Fark ({v.lower()})" for v in SETS.values()],
+            [[g["grup"], str(g["ozellik_sayisi"])] + [tr(g["pr_auc"][k], 4) for k in SETS] +
+             (["–"] * 3 if g["grup"] == "Tüm özellikler" else [sign(g["fark"][k]) for k in SETS]) for g in G]))
+    rest = [g for g in G if g["grup"] != "Tüm özellikler"]
+    for k, name in SETS.items():
+        w = min(rest, key=lambda g: g["fark"][k])
+        A(f"\n- **{name}:** en büyük kayıp “{w['grup']}” grubu çıkarıldığında ({sign(w['fark'][k])}).")
+    small = [g["grup"] for g in rest if all(abs(g["fark"][k]) < 0.002 for k in SETS)]
+    if small:
+        A(f"- Çıkarıldığında hiçbir kümede 0,002'den büyük fark yaratmayan gruplar: {', '.join(small)}. Bu grupların bilgisi "
+          "büyük ölçüde diğer özelliklerde de bulunmaktadır; tek başlarına vazgeçilmez değildirler.")
+    A("")
+
+    A("### 9.2 Öğrenme eğrisi\n")
+    A("Eğitim kümesindeki kayıtlı alan adlarının bir bölümüyle eğitilen LightGBM modelinin PR-AUC değerleri "
+      "(saldırı eğitimi olmadan; alan adları rastgele seçilmiştir).\n")
+    C = D["ogrenme_egrisi"]
+    A(table(["Eğitim verisi", "Örnek", "Alan adı", "PR-AUC normal", "PR-AUC zamansal"],
+            [[pct(c["oran"], 0), str(c["ornek"]), str(c["alan_adi"]), tr(c["pr_auc"]["test"], 4), tr(c["pr_auc"]["temporal_test"], 4)] for c in C]))
+    gain = C[-1]["pr_auc"]["test"] - C[-2]["pr_auc"]["test"]
+    A(f"\nVerinin {pct(C[-2]['oran'], 0)} kadarından tamamına çıkmak normal testte PR-AUC'yi {sign(gain)} değiştirmiştir; "
+      + ("eğri hâlâ yükseldiği için daha fazla veri toplamak başarıyı artırabilir." if gain > 0.003 else
+         "eğri düzleştiği için yalnızca daha fazla veri toplamak sınırlı kazanç sağlar.") + "\n")
+
+    A("### 9.3 Kalibrasyon\n")
+    A("Puanlar 10 eşit aralığa bölünmüş, her aralıkta ortalama puan ile gerçekten oltalama olanların oranı "
+      "karşılaştırılmıştır. Brier puanı ve beklenen kalibrasyon hatası (ECE) için düşük değer iyidir.\n")
+    K = D["kalibrasyon"]
+    A(table(["Model", "Brier", "ECE"], [[label(m), tr(c["brier"], 4), tr(c["ece"], 4)] for m, c in K.items()])); A("")
+    A(table(["Puan aralığı", "Örnek", "Ortalama puan", "Gerçekleşen oltalama oranı", "Fark"],
+            [[f"{tr(b['aralik'][0], 1)}–{tr(b['aralik'][1], 1)}", str(b["n"]), tr(b["ortalama_puan"]), tr(b["gozlenen_oran"]),
+              sign(b["ortalama_puan"] - b["gozlenen_oran"])[:-1]] for b in K[pm]["kutular"]]))
+    mid = [b for b in K[pm]["kutular"] if 0.1 <= b["aralik"][0] < 0.9]
+    over = sum(b["ortalama_puan"] > b["gozlenen_oran"] for b in mid)
+    A(f"\nOrta aralıktaki {len(mid)} kutunun {over} tanesinde ortalama puan gerçekleşen orandan yüksektir"
+      + ("; model bu bölgede riski olduğundan büyük gösterir. " if over > len(mid) / 2 else ". ")
+      + "Bu nedenle puan bir olasılık olarak değil, eşiklerle birlikte bir sıralama ölçüsü olarak yorumlanmalıdır.\n")
+
+    A("### 9.4 Dilim sonuçları\n")
+    A(f"Yüksek risk eşiğinde ({tr(100 * D['esik_yuksek'], 1)}) test kümesinin alt gruplarındaki duyarlılık ve yanlış pozitif oranı. "
+      "Örnek sayısı küçük dilimlerde oranlar güvenilir değildir.\n")
+    worst = None
+    for name, rows in D["dilimler"].items():
+        A(f"**{name}**\n")
+        A(table(["Dilim", "Örnek", "Oltalama", "Meşru", "Duyarlılık", "Yanlış pozitif oranı"],
+                [[r["dilim"], str(r["n"]), str(r["oltalama"]), str(r["mesru"]),
+                  pct(r["duyarlilik"]) if r["duyarlilik"] is not None else "–",
+                  pct(r["yanlis_pozitif_orani"], 2) if r["yanlis_pozitif_orani"] is not None else "–"] for r in rows])); A("")
+        for r in rows:
+            if r["mesru"] >= 50 and (worst is None or r["yanlis_pozitif_orani"] > worst[1]["yanlis_pozitif_orani"]):
+                worst = (name, r)
+    if worst:
+        A(f"En az 50 meşru örneği olan dilimler içinde yanlış pozitif oranı en yüksek olan: {worst[0].lower()} = "
+          f"“{worst[1]['dilim']}” ({pct(worst[1]['yanlis_pozitif_orani'], 2)}, {worst[1]['mesru']} meşru örnek). "
+          f"Genel oran {pct(R['olcutler']['test'][pm]['yanlis_pozitif_orani']['deger'], 2)} hedefin altındadır, ancak bu "
+          "dilimdeki meşru adresler belirgin biçimde daha sık yanlış işaretlenmektedir.\n")
+
+    A("### 9.5 Hata analizi\n")
+    H = D["hatalar"]
+    for key, title, what in (("kacirilan_oltalama", "Kaçırılan oltalama adresleri", "yüksek risk eşiğinin altında kalan oltalama adresi"),
+                             ("yanlis_alarm", "Yanlış alarmlar", "yüksek risk olarak işaretlenen meşru adres")):
+        e = H[key]
+        A(f"**{title}.** Test kümesinde {e['toplam']} {what} vardır. Adres metninde saptanan başlıca bulguya göre dağılım:\n")
+        A(table(["Başlıca bulgu", "Adet", "Pay"], [[b["bulgu"], str(b["adet"]), pct(b["adet"] / e["toplam"])] for b in e["baslica_bulgu_dagilimi"][:8]]))
+        A("\n" + ("En düşük puanı alan" if key == "kacirilan_oltalama" else "En yüksek puanı alan") + " örnekler"
+          + (" (adresler tıklanamaz biçimde yazılmıştır):\n" if key == "kacirilan_oltalama" else ":\n"))
+        A(table(["Adres", "Puan", "Saptanan bulgular"],
+                [["`" + x["adres"][:110].replace("|", "%7C") + "`", tr(x["puan"], 1), "; ".join(x["bulgular"]) or "–"] for x in e["ornekler"][:10]])); A("")
+    fn = H["kacirilan_oltalama"]
+    none = next((b["adet"] for b in fn["baslica_bulgu_dagilimi"] if b["bulgu"].startswith("Adres metninde bilinen")), 0)
+    A(f"Kaçırılan {fn['toplam']} oltalama adresinin {none} tanesinde ({pct(none / fn['toplam'])}) adres metninde bilinen hiçbir "
+      "risk işareti yoktur. Bunlar çoğunlukla olağan görünen veya ele geçirilmiş sitelerde barınan sayfalardır; yalnızca "
+      "adres metnine bakan bir yöntemin bunları ayırt etmesi beklenmez. Bu, yöntemin yapısal sınırıdır ve sayfa içeriği "
+      "veya alan adı yaşı gibi ek kaynaklar olmadan aşılamaz.\n")
+
+    U = D.get("model_uyumu")
+    if U:
+        A("### 9.6 Özellik modeli ile dil modeli ne kadar uyuşuyor\n")
+        A(f"İki model, her biri kendi yüksek risk eşiğinde, test adreslerinin {pct(U['uyum_orani'])} kadarında aynı kararı verir.\n")
+        A(table(["Gerçek sınıf", "İkisi de oltalama dedi", "Yalnız özellik modeli", "Yalnız dil modeli", "İkisi de meşru dedi"],
+                [[n, str(U[k]["ikisi_de_oltalama"]), str(U[k]["yalniz_ozellik_modeli"]), str(U[k]["yalniz_dil_modeli"]), str(U[k]["ikisi_de_mesru"])]
+                 for k, n in (("oltalama", "Oltalama"), ("mesru", "Meşru"))]))
+        o = U["oltalama"]
+        A(f"\nOltalama adreslerinin {o['yalniz_ozellik_modeli'] + o['yalniz_dil_modeli']} tanesini modellerden yalnızca biri yakalar "
+          f"({o['yalniz_ozellik_modeli']} özellik modeli, {o['yalniz_dil_modeli']} dil modeli). İki modelin farklı adresleri "
+          "yakalaması, puanlarını birleştirmenin neden tek başına her birinden daha iyi sonuç verdiğini açıklar.\n")
+
+
 def write_report(model_version: str):
     R = json.loads((RESULTS / model_version / "metrics.json").read_text(encoding="utf-8"))
     meta, M = R["meta"], R["olcutler"]
@@ -217,7 +319,11 @@ def write_report(model_version: str):
       "ortalama mutlak SHAP katkısına göre en etkili özellikleri gösterir.\n")
     A("![SHAP özellik önemi](figures/shap_onem.png)\n")
 
-    A("## 9. Sınırlılıklar\n")
+    af = RESULTS / model_version / "analysis.json"
+    if af.exists():
+        deep_analysis(A, json.loads(af.read_text(encoding="utf-8")), R)
+
+    A("## 10. Sınırlılıklar\n")
     A("- Meşru URL'ler popüler sitelerin ana sayfalarındaki bağlantılardan toplanmıştır; az bilinen meşru sitelerde "
       "yanlış pozitif oranı burada ölçülenden yüksek olabilir.")
     A("- Meşru URL'lerin zaman damgası yoktur; zamansal test yalnızca oltalama tarafında gerçek bir zaman ayrımı içerir.")
@@ -231,10 +337,11 @@ def write_report(model_version: str):
       "kuralın kendisi test sonuçları görüldükten sonra değiştiği için test sayıları hafif iyimser olabilir.")
     A("- Sistem bir karar destek prototipidir; hiçbir bağlantı için mutlak güvenlik garantisi vermez.\n")
 
-    A("## 10. Tekrar üretim\n")
+    A("## 11. Tekrar üretim\n")
     A("```\npython -m phishdet.data.download\npython -m phishdet.data.crawl_benign data/raw/<sürüm>\n"
       "python -m phishdet.data.prepare data/raw/<sürüm>\npython -m phishdet.train <sürüm>\n"
-      "python -m phishdet.evaluate <model sürümü>\n```\n")
+      "python -m phishdet.evaluate <model sürümü>\npython -m phishdet.analysis <model sürümü>\n"
+      "python -m phishdet.report <model sürümü>\n```\n")
     A(f"Rastgelelik tohumu: {meta['tohum']}. Ayrıntılı sayılar: `results/{model_version}/metrics.json`.\n")
 
     out = REPORTS / "deney_raporu.md"

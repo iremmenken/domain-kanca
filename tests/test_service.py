@@ -77,3 +77,12 @@ def test_detailed_result_is_opt_in(client):
     assert len(a["ozellikler"]) + len(a["kullanilmayan_ozellikler"]) == 38
     assert abs(a["ozellikler"][0]["katki"]) >= abs(a["ozellikler"][-1]["katki"])
     assert a["puan"]["sonuc"] == d["risk_puani"]
+
+
+def test_analysis_endpoint_shape(client):
+    r = client.get("/v1/analysis")
+    if r.status_code == 404:
+        pytest.skip("Derin analiz üretilmemiş")
+    a = r.json()["analiz"]
+    assert {"esik_egrisi", "kalibrasyon", "dilimler", "hatalar", "ozellik_grubu_cikarma", "ogrenme_egrisi"} <= set(a)
+    assert all("hxxp" in x["adres"] for x in a["hatalar"]["kacirilan_oltalama"]["ornekler"])

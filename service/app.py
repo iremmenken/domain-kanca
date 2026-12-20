@@ -246,6 +246,18 @@ def transform(req: TransformRequest, request: Request):
     return {"sonuclar": rows}
 
 
+@app.get("/v1/analysis")
+def analysis():
+    """Derin analiz çıktısı (phishdet.analysis): eşik eğrileri, kalibrasyon, dilimler, hata örnekleri, ablation."""
+    p: Predictor = state["predictor"]
+    f = RESULTS / p.version / "analysis.json"
+    if not f.exists():
+        raise HTTPException(status_code=404, detail="Bu model sürümü için derin analiz üretilmemiş. "
+                                                    "Üretmek için: python -m phishdet.analysis <model sürümü>")
+    return {"analiz": json.loads(f.read_text(encoding="utf-8")), "etiketler": {m: label(m) for m in
+            ("lr", "gb_adv", "llm_emb_adv", "cascade", "ensemble")}}
+
+
 @app.get("/v1/metrics")
 def metrics():
     """Deney sonuçları (değerlendirme betiğinin ürettiği metrics.json) ve veri istatistikleri."""

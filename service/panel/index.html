@@ -17,6 +17,7 @@
       <button role="tab" aria-selected="false" data-tab="toplu">Toplu denetim</button>
       <button role="tab" aria-selected="false" data-tab="dayaniklilik">Dayanıklılık denemesi</button>
       <button role="tab" aria-selected="false" data-tab="sonuclar">Model ve sonuçlar</button>
+      <button role="tab" aria-selected="false" data-tab="analiz">Derin analiz</button>
       <button role="tab" aria-selected="false" data-tab="kullanim">Kullanım</button>
     </nav>
     <dl class="model" id="model-info">
@@ -199,6 +200,69 @@
       </div>
     </section>
 
+    <!-- Derin analiz -->
+    <section id="tab-analiz" class="tab" hidden>
+      <header class="page-head">
+        <h2>Derin analiz</h2>
+        <p>Model nerede iyi, nerede yanılıyor ve neden. Bu sayfadaki her şey test verisinde ölçülmüştür; eşikler ve
+          sistem seçimi bu sonuçlara bakılarak belirlenmemiştir.</p>
+      </header>
+      <p id="a-error" class="error" hidden></p>
+      <div id="a-body" hidden>
+        <p id="a-model" class="caption"></p>
+
+        <h3 class="section">Eşiği değiştirirsek ne olur</h3>
+        <p class="caption">Eşik yükseldikçe daha az meşru adres yanlış işaretlenir, ama daha fazla oltalama adresi kaçar.
+          Kaydırıcıyı oynatın veya grafiğin üzerinde gezinin.</p>
+        <div class="row wrap filters">
+          <label class="inline" for="a-set">Küme</label><select id="a-set"></select>
+          <label class="inline" for="a-thr">Eşik</label>
+          <input id="a-thr" type="range" min="0" max="100" step="0.5">
+          <output id="a-thr-val" for="a-thr"></output>
+          <button type="button" id="a-thr-reset" class="ghost"></button>
+        </div>
+        <div id="a-thr-stats" class="stats"></div>
+        <figure id="a-thr-chart" class="viz"></figure>
+
+        <h3 class="section">Puanlar nasıl dağılıyor</h3>
+        <p class="caption">Her sınıfın adreslerinin puan aralıklarına dağılımı. İyi ayrışan bir modelde meşru adresler
+          solda, oltalama adresleri sağda toplanır.</p>
+        <figure id="a-hist" class="viz pair"></figure>
+
+        <h3 class="section">Puan ne kadar güvenilir bir olasılık</h3>
+        <p class="caption">Yatay eksen modelin verdiği ortalama puan, dikey eksen o adreslerin gerçekte oltalama çıkma oranıdır.
+          Noktalar kesikli çizginin altındaysa model o bölgede riski olduğundan büyük gösteriyor demektir.</p>
+        <figure id="a-cal" class="viz"></figure>
+        <div id="a-cal-table"></div>
+
+        <h3 class="section">Hangi özellik grubu ne kadar işe yarıyor</h3>
+        <p class="caption">Özellik modeli her seferinde bir grup çıkarılarak yeniden eğitildi. Çubuk, normal testte
+          PR-AUC'nin ne kadar düştüğünü gösterir; diğer kümeler için satırın üzerine gelin veya tabloya bakın.</p>
+        <div id="a-abl" class="bars wide"></div>
+        <details class="more"><summary>Tabloyu göster</summary><div id="a-abl-table"></div></details>
+
+        <h3 class="section">Daha fazla veri işe yarar mı</h3>
+        <p class="caption">Eğitim verisinin bir bölümüyle eğitilen özellik modelinin PR-AUC değeri.</p>
+        <figure id="a-learn" class="viz"></figure>
+
+        <h3 class="section">Hangi adres türlerinde daha çok yanılıyor</h3>
+        <p class="caption">Seçilen eşikte, test kümesinin alt gruplarındaki sonuçlar. Kırmızı değerler, en az 50 meşru
+          örneği olan ve yanlış pozitif oranı %3'ü aşan dilimlerdir.</p>
+        <div id="a-slices" class="slices"></div>
+
+        <h3 class="section">Kaçırılan oltalama adresleri</h3>
+        <div id="a-fn"></div>
+        <h3 class="section">Yanlış alarmlar</h3>
+        <div id="a-fp"></div>
+
+        <div id="a-agree-wrap">
+          <h3 class="section">İki model ne kadar uyuşuyor</h3>
+          <p id="a-agree-text" class="caption"></p>
+          <div id="a-agree"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Kullanım -->
     <section id="tab-kullanim" class="tab" hidden>
       <header class="page-head">
@@ -219,6 +283,8 @@
       üçüncü taraflara gönderilmez.
     </footer>
   </main>
+  <div id="a-tip" class="tip" hidden></div>
+  <script src="/panel/analiz.js"></script>
   <script src="/panel/panel.js"></script>
 </body>
 </html>

@@ -52,3 +52,18 @@ def test_score_story_explains_cascade_and_thresholds():
     s = detail.score_story("ensemble", 0.9, 0.1, 0.5, 0.46, 0.82, None)
     assert s["uyusmazlik"] and s["sonuc"] == 50.0 and "Orta risk eşiğinin 4,0 puan üstünde" in s["esige_uzaklik"]
     assert "altında" in detail.score_story("features", 0.1, None, 0.1, 0.5, 0.9, None)["esige_uzaklik"]
+
+
+def test_analysis_helpers():
+    import numpy as np
+    from phishdet import analysis as an
+    assert an.defang("http://evil.example.com/a.b?x=1") == "hxxp://evil[.]example[.]com/a.b?x=1"
+    y = np.r_[np.zeros(50, int), np.ones(50, int)]
+    s = np.r_[np.linspace(0, 0.4, 50), np.linspace(0.6, 1, 50)]
+    c = an.threshold_curve(y, s, n=11)
+    assert c[0]["duyarlilik"] == 1 and c[0]["yanlis_pozitif_orani"] >= 0.98 and c[5]["duyarlilik"] == 1 and c[5]["yanlis_pozitif_orani"] == 0
+    cal = an.calibration(y, s)
+    assert 0 <= cal["ece"] <= 1 and sum(b["n"] for b in cal["kutular"]) == 100
+    h = an.histogram(y, s)
+    assert sum(h["oltalama"]) == 50 and sum(h["mesru"]) == 50
+    assert sorted(sum(an.GROUPS.values(), [])) == sorted(an.FEATURE_NAMES)

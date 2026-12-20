@@ -61,6 +61,7 @@ function showTab(name) {
   tabButtons.forEach((x) => x.setAttribute("aria-selected", String(x.dataset.tab === name)));
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + name));
   if (name === "sonuclar" && !metricsLoaded) loadMetrics();
+  if (name === "analiz") window.loadAnalysis();
   clearInterval(usageTimer);
   if (name === "kullanim") {
     loadUsage();

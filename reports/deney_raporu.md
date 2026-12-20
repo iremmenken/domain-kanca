@@ -137,7 +137,7 @@ PR-AUC (aynı kümeler):
 | Kademeli (özellik → belirsizse LLM) | 0,971 | 0,999 | 0,989 | 0,960 | 0,956 | 0,989 | 0,987 |
 | Birleşik (özellik + LLM, logit ortalaması) | 0,977 | 0,999 | 0,991 | 0,967 | 0,965 | 0,994 | 0,990 |
 
-**URL kısaltma.** Kısaltılmış bir adresin hedefi sayfa ziyaret edilmeden anlaşılamaz; bu nedenle model puanı bu durumda bilgi taşımaz (seçilen modelin kısaltılmış oltalama adreslerindeki duyarlılığı %98,1). Sistem bunu bir model başarısı gibi sunmak yerine kural olarak ele alır: bilinen kısaltma servislerindeki adresler en az "Belirsiz" düzeyiyle ve açıklayıcı bir notla gösterilir.
+**URL kısaltma.** Kısaltılmış bir adresin hedefi sayfa ziyaret edilmeden anlaşılamaz; bu nedenle model puanı bu durumda bilgi taşımaz (seçilen modelin kısaltılmış oltalama adreslerindeki duyarlılığı %98,1). Sistem bunu bir model başarısı gibi sunmak yerine kural olarak ele alır: bilinen kısaltma servislerindeki adresler model puanından bağımsız olarak "Belirsiz" düzeyiyle ve açıklayıcı bir notla gösterilir.
 
 ## 6. Özellik tabanlı, LLM tabanlı, kademeli ve birleşik yaklaşımın karşılaştırması
 
@@ -186,7 +186,188 @@ Kullanıcıya gösterilen açıklama her durumda özellik tabanlı modelin SHAP 
 
 ![SHAP özellik önemi](figures/shap_onem.png)
 
-## 9. Sınırlılıklar
+## 9. Derin analiz
+
+Bu bölüm `python -m phishdet.analysis` çıktısından üretilir. Aksi belirtilmedikçe sayılar seçilen puan modeline (Birleşik (özellik + LLM, logit ortalaması)) ve normal test kümesine aittir. Hiçbir eşik veya seçim kararı bu bölüme göre verilmemiştir.
+
+### 9.1 Hangi özellik grubu ne kadar işe yarıyor
+
+Özellik tabanlı model (LightGBM + saldırı eğitimi, aynı hiperparametreler) her seferinde bir özellik grubu çıkarılarak yeniden eğitilmiştir. Tablo, tüm özelliklerle eğitilen modele göre PR-AUC farkını gösterir; eksi değer o grubun katkı sağladığı anlamına gelir.
+
+| Çıkarılan grup | Özellik sayısı | Normal test PR-AUC | Zamansal test PR-AUC | Saldırı (birleşik) PR-AUC | Fark (normal test) | Fark (zamansal test) | Fark (saldırı (birleşik)) |
+|---|---|---|---|---|---|---|---|
+| Tüm özellikler | 38 | 0,9529 | 0,9270 | 0,9792 | – | – | – |
+| Uzunluk ve sayımlar | 13 | 0,9241 | 0,9067 | 0,9717 | −0,0288 | −0,0202 | −0,0075 |
+| Alan adı yapısı | 6 | 0,9396 | 0,9041 | 0,9757 | −0,0133 | −0,0229 | −0,0035 |
+| Kelime ve marka | 3 | 0,9521 | 0,9252 | 0,9793 | −0,0008 | −0,0018 | +0,0001 |
+| Karakter oyunları | 4 | 0,9517 | 0,9266 | 0,9702 | −0,0012 | −0,0004 | −0,0090 |
+| Entropi | 2 | 0,9534 | 0,9288 | 0,9781 | +0,0005 | +0,0018 | −0,0011 |
+| Üst düzey alan adı | 4 | 0,9494 | 0,9021 | 0,9777 | −0,0035 | −0,0248 | −0,0015 |
+| Protokol ve adres biçimi | 6 | 0,9484 | 0,9259 | 0,9769 | −0,0045 | −0,0011 | −0,0023 |
+
+- **Normal test:** en büyük kayıp “Uzunluk ve sayımlar” grubu çıkarıldığında (−0,0288).
+
+- **Zamansal test:** en büyük kayıp “Üst düzey alan adı” grubu çıkarıldığında (−0,0248).
+
+- **Saldırı (birleşik):** en büyük kayıp “Karakter oyunları” grubu çıkarıldığında (−0,0090).
+- Çıkarıldığında hiçbir kümede 0,002'den büyük fark yaratmayan gruplar: Kelime ve marka, Entropi. Bu grupların bilgisi büyük ölçüde diğer özelliklerde de bulunmaktadır; tek başlarına vazgeçilmez değildirler.
+
+### 9.2 Öğrenme eğrisi
+
+Eğitim kümesindeki kayıtlı alan adlarının bir bölümüyle eğitilen LightGBM modelinin PR-AUC değerleri (saldırı eğitimi olmadan; alan adları rastgele seçilmiştir).
+
+| Eğitim verisi | Örnek | Alan adı | PR-AUC normal | PR-AUC zamansal |
+|---|---|---|---|---|
+| %5 | 1612 | 583 | 0,9138 | 0,8887 |
+| %10 | 3493 | 1166 | 0,9302 | 0,9011 |
+| %25 | 8904 | 2915 | 0,9431 | 0,9135 |
+| %50 | 17554 | 5831 | 0,9446 | 0,9119 |
+| %100 | 34523 | 11663 | 0,9535 | 0,9250 |
+
+Verinin %50 kadarından tamamına çıkmak normal testte PR-AUC'yi +0,0090 değiştirmiştir; eğri hâlâ yükseldiği için daha fazla veri toplamak başarıyı artırabilir.
+
+### 9.3 Kalibrasyon
+
+Puanlar 10 eşit aralığa bölünmüş, her aralıkta ortalama puan ile gerçekten oltalama olanların oranı karşılaştırılmıştır. Brier puanı ve beklenen kalibrasyon hatası (ECE) için düşük değer iyidir.
+
+| Model | Brier | ECE |
+|---|---|---|
+| Birleşik (özellik + LLM, logit ortalaması) | 0,0341 | 0,0291 |
+| Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi | 0,0528 | 0,0455 |
+| Lojistik Regresyon | 0,0691 | 0,0791 |
+
+| Puan aralığı | Örnek | Ortalama puan | Gerçekleşen oltalama oranı | Fark |
+|---|---|---|---|---|
+| 0,0–0,1 | 5960 | 0,020 | 0,008 | +0,011 |
+| 0,1–0,2 | 581 | 0,141 | 0,057 | +0,084 |
+| 0,2–0,3 | 281 | 0,243 | 0,117 | +0,125 |
+| 0,3–0,4 | 174 | 0,347 | 0,155 | +0,192 |
+| 0,4–0,5 | 163 | 0,452 | 0,307 | +0,145 |
+| 0,5–0,6 | 112 | 0,546 | 0,375 | +0,171 |
+| 0,6–0,7 | 111 | 0,654 | 0,495 | +0,158 |
+| 0,7–0,8 | 122 | 0,751 | 0,582 | +0,168 |
+| 0,8–0,9 | 177 | 0,860 | 0,785 | +0,074 |
+| 0,9–1,0 | 2210 | 0,988 | 0,986 | +0,002 |
+
+Orta aralıktaki 8 kutunun 8 tanesinde ortalama puan gerçekleşen orandan yüksektir; model bu bölgede riski olduğundan büyük gösterir. Bu nedenle puan bir olasılık olarak değil, eşiklerle birlikte bir sıralama ölçüsü olarak yorumlanmalıdır.
+
+### 9.4 Dilim sonuçları
+
+Yüksek risk eşiğinde (82,0) test kümesinin alt gruplarındaki duyarlılık ve yanlış pozitif oranı. Örnek sayısı küçük dilimlerde oranlar güvenilir değildir.
+
+**Üst düzey alan adı türü**
+
+| Dilim | Örnek | Oltalama | Meşru | Duyarlılık | Yanlış pozitif oranı |
+|---|---|---|---|---|---|
+| Yaygın (com, org, net...) | 5791 | 1091 | 4700 | %83,4 | %0,72 |
+| Ülke kodlu | 2776 | 496 | 2280 | %68,8 | %0,92 |
+| Kötüye kullanımı sık | 1029 | 955 | 74 | %97,6 | %5,41 |
+| Diğer | 295 | 135 | 160 | %86,7 | %2,50 |
+
+**Protokol**
+
+| Dilim | Örnek | Oltalama | Meşru | Duyarlılık | Yanlış pozitif oranı |
+|---|---|---|---|---|---|
+| https | 9569 | 2430 | 7139 | %85,5 | %0,77 |
+| http | 322 | 247 | 75 | %89,9 | %10,67 |
+
+**Adres uzunluğu (karakter)**
+
+| Dilim | Örnek | Oltalama | Meşru | Duyarlılık | Yanlış pozitif oranı |
+|---|---|---|---|---|---|
+| 30-59 | 5217 | 1491 | 3726 | %86,3 | %0,54 |
+| 30'dan kısa | 2666 | 562 | 2104 | %75,8 | %0,71 |
+| 60-99 | 1483 | 432 | 1051 | %94,9 | %2,09 |
+| 100 ve üstü | 525 | 192 | 333 | %92,2 | %1,80 |
+
+**Alt alan adı**
+
+| Dilim | Örnek | Oltalama | Meşru | Duyarlılık | Yanlış pozitif oranı |
+|---|---|---|---|---|---|
+| Yok (veya yalnız www) | 8309 | 1992 | 6317 | %85,8 | %0,66 |
+| 1 katman | 1442 | 562 | 880 | %84,7 | %2,05 |
+| 2 ve üstü | 140 | 123 | 17 | %92,7 | %17,65 |
+
+**Yol**
+
+| Dilim | Örnek | Oltalama | Meşru | Duyarlılık | Yanlış pozitif oranı |
+|---|---|---|---|---|---|
+| Yolu var | 6815 | 1132 | 5683 | %78,6 | %0,83 |
+| Yalnız ana sayfa | 3076 | 1545 | 1531 | %91,3 | %1,05 |
+
+En az 50 meşru örneği olan dilimler içinde yanlış pozitif oranı en yüksek olan: protokol = “http” (%10,67, 75 meşru örnek). Genel oran %0,87 hedefin altındadır, ancak bu dilimdeki meşru adresler belirgin biçimde daha sık yanlış işaretlenmektedir.
+
+### 9.5 Hata analizi
+
+**Kaçırılan oltalama adresleri.** Test kümesinde 377 yüksek risk eşiğinin altında kalan oltalama adresi vardır. Adres metninde saptanan başlıca bulguya göre dağılım:
+
+| Başlıca bulgu | Adet | Pay |
+|---|---|---|
+| Adres metninde bilinen bir işaret yok | 276 | %73,2 |
+| Giriş ve doğrulama çağrıştıran kelimeler var | 29 | %7,7 |
+| Bağlantı şifresiz (http) | 22 | %5,8 |
+| Alan adında çok sayıda tire veya rakam | 6 | %1,6 |
+| Marka adı gerçek alan adının dışında geçiyor | 6 | %1,6 |
+| Adres olağandışı uzun | 4 | %1,1 |
+| .top uzantısı kötüye kullanımda sık görülüyor | 4 | %1,1 |
+| Yoğun yüzde kodlama | 4 | %1,1 |
+
+En düşük puanı alan örnekler (adresler tıklanamaz biçimde yazılmıştır):
+
+| Adres | Puan | Saptanan bulgular |
+|---|---|---|
+| `hxxps://www[.]epicwow[.]com/` | 0,2 | – |
+| `hxxps://www[.]edcom[.]fr/amp/29559-vente-flash-le-samsung-galaxy-s7-edge-a-prix-reduit-chez-orange.html` | 0,4 | – |
+| `hxxps://www[.]worldchefacademy[.]it/en/italian-culinary-academy-chefs-italy-rome-top-professional-culinary-aca` | 0,4 | Adres olağandışı uzun |
+| `hxxps://fr[.]wix[.]com/blog/comment-creer-newsletter-pro` | 1,0 | – |
+| `hxxps://eds[.]eu/` | 1,7 | – |
+| `hxxps://fr[.]wix[.]com/` | 1,9 | – |
+| `hxxps://berve[.]nl/ups-systemen/online/` | 3,1 | – |
+| `hxxps://realorigin[.]org/` | 3,4 | – |
+| `hxxps://anbiz[.]com/` | 3,8 | – |
+| `hxxps://plus[.]sugumail[.]com/usr/boj/home` | 3,9 | – |
+
+**Yanlış alarmlar.** Test kümesinde 63 yüksek risk olarak işaretlenen meşru adres vardır. Adres metninde saptanan başlıca bulguya göre dağılım:
+
+| Başlıca bulgu | Adet | Pay |
+|---|---|---|
+| Adres metninde bilinen bir işaret yok | 34 | %54,0 |
+| Giriş ve doğrulama çağrıştıran kelimeler var | 9 | %14,3 |
+| Bağlantı şifresiz (http) | 8 | %12,7 |
+| Adres olağandışı uzun | 6 | %9,5 |
+| Alan adında çok sayıda tire veya rakam | 2 | %3,2 |
+| .info uzantısı kötüye kullanımda sık görülüyor | 2 | %3,2 |
+| .app uzantısı kötüye kullanımda sık görülüyor | 2 | %3,2 |
+
+En yüksek puanı alan örnekler:
+
+| Adres | Puan | Saptanan bulgular |
+|---|---|---|
+| `https://witty-sand-06796de1e.2.azurestaticapps.net/links?host=1` | 100,0 | Alan adında çok sayıda tire veya rakam |
+| `https://vefpostur.1984.is/` | 98,1 | Alan adında çok sayıda tire veya rakam |
+| `https://pagibigfundservices.com/Views/HomePage.aspx` | 97,7 | – |
+| `https://get-pdf-documents-signed.pdffiller.com/` | 96,8 | – |
+| `https://weebcentral.com/chapters/01M9ZTGCGEWQBPV7R0JQAYRFT1` | 96,7 | – |
+| `https://weebcentral.com/chapters/01MA7DC85VV120KDYF9FPS23ZW` | 96,5 | – |
+| `https://weebcentral.com/chapters/01MA79QR1HRKFB466C97906PBK` | 96,3 | – |
+| `http://emptyhammock.com/` | 96,1 | Bağlantı şifresiz (http) |
+| `https://bt4gprx.com/cdn-cgi/content?id=HNE3pmt__DiIsMxxsj.yZ0JRdrEMn3k5D2KT0GPUXuo-1797721789.077434-1.2.1.1-6` | 95,5 | Adres olağandışı uzun |
+| `https://weebcentral.com/chapters/01MA7SZJPW0H1GCWQ0XSQHMV9G` | 95,5 | – |
+
+Kaçırılan 377 oltalama adresinin 276 tanesinde (%73,2) adres metninde bilinen hiçbir risk işareti yoktur. Bunlar çoğunlukla olağan görünen veya ele geçirilmiş sitelerde barınan sayfalardır; yalnızca adres metnine bakan bir yöntemin bunları ayırt etmesi beklenmez. Bu, yöntemin yapısal sınırıdır ve sayfa içeriği veya alan adı yaşı gibi ek kaynaklar olmadan aşılamaz.
+
+### 9.6 Özellik modeli ile dil modeli ne kadar uyuşuyor
+
+İki model, her biri kendi yüksek risk eşiğinde, test adreslerinin %94,7 kadarında aynı kararı verir.
+
+| Gerçek sınıf | İkisi de oltalama dedi | Yalnız özellik modeli | Yalnız dil modeli | İkisi de meşru dedi |
+|---|---|---|---|---|
+| Oltalama | 1858 | 205 | 243 | 371 |
+| Meşru | 10 | 33 | 42 | 7129 |
+
+Oltalama adreslerinin 448 tanesini modellerden yalnızca biri yakalar (205 özellik modeli, 243 dil modeli). İki modelin farklı adresleri yakalaması, puanlarını birleştirmenin neden tek başına her birinden daha iyi sonuç verdiğini açıklar.
+
+## 10. Sınırlılıklar
 
 - Meşru URL'ler popüler sitelerin ana sayfalarındaki bağlantılardan toplanmıştır; az bilinen meşru sitelerde yanlış pozitif oranı burada ölçülenden yüksek olabilir.
 - Meşru URL'lerin zaman damgası yoktur; zamansal test yalnızca oltalama tarafında gerçek bir zaman ayrımı içerir.
@@ -197,7 +378,7 @@ Kullanıcıya gösterilen açıklama her durumda özellik tabanlı modelin SHAP 
 - Eşik kuralı ve sistem seçim kuralı, ilk değerlendirmede yanlış pozitif oranı hedefi aşıldığı görüldükten sonra gözden geçirilmiştir (doğrudan yüzdelik yerine güvenlik paylı eşik; test yerine doğrulama kümesinde seçim; birleşik yapının aday olarak eklenmesi). Yeni kurallar yalnızca doğrulama verisini kullanır, ancak kuralın kendisi test sonuçları görüldükten sonra değiştiği için test sayıları hafif iyimser olabilir.
 - Sistem bir karar destek prototipidir; hiçbir bağlantı için mutlak güvenlik garantisi vermez.
 
-## 10. Tekrar üretim
+## 11. Tekrar üretim
 
 ```
 python -m phishdet.data.download
@@ -205,6 +386,8 @@ python -m phishdet.data.crawl_benign data/raw/<sürüm>
 python -m phishdet.data.prepare data/raw/<sürüm>
 python -m phishdet.train <sürüm>
 python -m phishdet.evaluate <model sürümü>
+python -m phishdet.analysis <model sürümü>
+python -m phishdet.report <model sürümü>
 ```
 
 Rastgelelik tohumu: 42. Ayrıntılı sayılar: `results/1.0.0+veri.2026-12-19/metrics.json`.
