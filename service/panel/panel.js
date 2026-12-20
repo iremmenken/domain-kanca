@@ -83,6 +83,17 @@ window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 })();
 
 // --- tek URL denetimi ---
+function fallbackParts(raw) {
+  // Servis adres bölümlerini göndermediyse (eski sürüm çalışıyorsa) adres tarayıcıda ayrıştırılır;
+  // bu durumda alt alan adı ile kayıtlı alan adı ayrılamaz, ana bilgisayar adının tamamı vurgulanır.
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : "http://" + raw);
+    return { sema: u.protocol.replace(":", ""), alt_alan_adi: "", kayitli_alan_adi: u.hostname, kapi: u.port ? Number(u.port) : null,
+             yol: u.pathname === "/" && !raw.replace(/[?#].*$/, "").endsWith("/") ? "" : u.pathname, sorgu: u.search.slice(1), ip: /^[\d.]+$|^\[/.test(u.hostname) };
+  } catch {
+    return { sema: "http", alt_alan_adi: "", kayitli_alan_adi: raw, kapi: null, yol: "", sorgu: "", ip: false };
+  }
+}
 function renderAnatomy(p) {
   // Adres bölümlerine ayrılır; kime ait olduğunu belirleyen kayıtlı alan adı vurgulanır.
   const seg = (cls, text) => el("span", { className: cls, textContent: text });
@@ -116,7 +127,7 @@ function renderResult(r) {
   const box = $("check-result");
   box.hidden = false;
   box.dataset.level = r.duzey;
-  renderAnatomy(r.parcalar);
+  renderAnatomy(r.parcalar || fallbackParts($("url").value.trim()));
   $("r-score").textContent = tr(r.risk_puani, 1);
   $("r-level").textContent = r.duzey_etiketi;
   renderScale(r.risk_puani);
