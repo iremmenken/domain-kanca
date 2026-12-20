@@ -114,6 +114,16 @@ class Feature(BaseModel):
     yon: str
 
 
+class UrlPartsOut(BaseModel):
+    sema: str
+    alt_alan_adi: str
+    kayitli_alan_adi: str
+    kapi: int | None
+    yol: str
+    sorgu: str
+    ip: bool
+
+
 class PredictResponse(BaseModel):
     risk_puani: float
     duzey: str
@@ -123,6 +133,7 @@ class PredictResponse(BaseModel):
     model_surumu: str
     sistem: str
     llm_kullanildi: bool
+    parcalar: UrlPartsOut
     gecikme_ms: float
 
 

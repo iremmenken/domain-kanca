@@ -67,7 +67,9 @@ window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 (async () => {
   try {
     modelInfo = await api("/v1/model");
-    $("model-line").textContent = SYS[modelInfo.sistem] + " · sürüm " + modelInfo.model_surumu + " · " + modelInfo.ozellik_sayisi + " özellik";
+    $("mi-system").textContent = SYS[modelInfo.sistem];
+    $("mi-version").textContent = modelInfo.model_surumu;
+    $("mi-features").textContent = modelInfo.ozellik_sayisi + " özellik";
     batchMax = modelInfo.toplu_sinir || 200;
     $("batch-label").textContent = "Her satıra bir adres (en fazla " + batchMax + ")";
     const where = modelInfo.ortam === "canli" ? "Adresler bu sunucuda işlenir; " : "Servis yalnızca bu bilgisayarda çalışır; adresler ";
@@ -76,42 +78,75 @@ window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
       ? "İstek sınırı: istemci başına dakikada " + modelInfo.istek_siniri_dakika + " adres; toplu denetimde istek başına en fazla " + batchMax + " adres."
       : "";
   } catch {
-    $("model-line").textContent = "Model bilgisi alınamadı.";
+    $("mi-system").textContent = "Model bilgisi alınamadı";
   }
 })();
 
 // --- tek URL denetimi ---
+function renderAnatomy(p) {
+  // Adres bölümlerine ayrılır; kime ait olduğunu belirleyen kayıtlı alan adı vurgulanır.
+  const seg = (cls, text) => el("span", { className: cls, textContent: text });
+  const parts = [seg("rest", p.sema + "://")];
+  if (p.alt_alan_adi) parts.push(seg("sub", p.alt_alan_adi + "."));
+  parts.push(seg("reg", p.kayitli_alan_adi));
+  const tail = (p.kapi ? ":" + p.kapi : "") + (p.yol || "") + (p.sorgu ? "?" + p.sorgu : "");
+  if (tail) parts.push(seg("rest", tail));
+  $("r-url").replaceChildren(...parts);
+  const strong = (t) => el("strong", { textContent: t });
+  const note = $("r-owner");
+  if (p.ip) note.replaceChildren("Bu adreste alan adı yok; doğrudan bir IP adresine gidiyor: ", strong(p.kayitli_alan_adi), ".");
+  else if (p.alt_alan_adi && p.alt_alan_adi !== "www")
+    note.replaceChildren("Bu bağlantı ", strong(p.kayitli_alan_adi), " alan adına gider. Solundaki ", strong(p.alt_alan_adi), " kısmını alan adının sahibi dilediği gibi yazabilir.");
+  else note.replaceChildren("Bu bağlantı ", strong(p.kayitli_alan_adi), " alan adına gider.");
+}
+function renderScale(score) {
+  // Bölgelerin genişliği modelin gerçek eşiklerinden gelir.
+  const med = modelInfo ? 100 * modelInfo.esikler.orta : 50;
+  const high = modelInfo ? 100 * modelInfo.esikler.yuksek : 85;
+  const widths = [med, high - med, 100 - high];
+  ["low", "mid", "high"].forEach((k, i) => {
+    $("z-" + k).style.width = widths[i] + "%";
+    $("l-" + k).style.width = widths[i] + "%";
+  });
+  $("l-mid").textContent = "Orta, " + tr(med, 0) + " üstü";
+  $("l-high").textContent = "Yüksek, " + tr(high, 0) + " üstü";
+  $("r-pin").style.left = Math.max(0.6, Math.min(99.4, score)) + "%";
+}
 function renderResult(r) {
   const box = $("check-result");
   box.hidden = false;
   box.dataset.level = r.duzey;
-  $("r-score").textContent = Math.round(r.risk_puani);
+  renderAnatomy(r.parcalar);
+  $("r-score").textContent = tr(r.risk_puani, 1);
   $("r-level").textContent = r.duzey_etiketi;
-  $("r-fill").style.width = Math.max(1.5, Math.min(100, r.risk_puani)) + "%";
-  if (modelInfo) {
-    $("r-med").style.left = 100 * modelInfo.esikler.orta + "%";
-    $("r-high").style.left = 100 * modelInfo.esikler.yuksek + "%";
-  }
+  renderScale(r.risk_puani);
   $("r-notes").replaceChildren(...r.notlar.map((n) => el("li", { textContent: n })));
+  const max = Math.max(...r.en_etkili_ozellikler.map((f) => Math.abs(f.katki)), 1e-9);
   $("r-features").replaceChildren(
     ...r.en_etkili_ozellikler.map((f) => {
       const up = f.katki > 0;
+      const bar = el("i");
+      bar.style.width = (100 * Math.abs(f.katki)) / max + "%";
+      const neg = el("span", { className: "neg" });
+      const pos = el("span", { className: "pos" });
+      (up ? pos : neg).append(bar);
       return el(
         "li",
         {},
-        el("span", { className: "name", textContent: f.aciklama }),
-        el("span", { className: "value", textContent: f.deger }),
-        el("span", { className: "dir " + (up ? "up" : "down"), textContent: (up ? "▲ " : "▼ ") + f.yon + " (" + (up ? "+" : "") + tr(f.katki, 2) + ")" })
+        el("span", { className: "name" }, f.aciklama, el("span", { className: "value", textContent: f.deger })),
+        el("span", { className: "contrib" }, neg, pos),
+        el("span", { className: "amount", textContent: f.yon + ", katkı " + (up ? "+" : "−") + tr(Math.abs(f.katki), 2) })
       );
     })
   );
-  $("r-meta").textContent = SYS[r.sistem] + (r.llm_kullanildi ? " (LLM kullanıldı)" : "") + " · model " + r.model_surumu + " · " + tr(r.gecikme_ms, 1) + " ms";
+  $("r-meta").textContent =
+    SYS[r.sistem] + " ile puanlandı" + (r.llm_kullanildi ? ", dil modeli kullanıldı" : ", dil modeline gerek kalmadı") + ". Süre " + tr(r.gecikme_ms, 1) + " ms.";
 }
 function renderChecks() {
   $("history-wrap").hidden = checks.length === 0;
   $("history").tBodies[0].replaceChildren(
     ...checks.map((h) =>
-      el("tr", {}, el("td", { className: "url", textContent: h.url }), el("td", { className: "num", textContent: Math.round(h.risk_puani) }), levelCell(h.duzey, h.duzey_etiketi))
+      el("tr", {}, el("td", { className: "url", textContent: h.url }), el("td", { className: "num", textContent: tr(h.risk_puani, 1) }), levelCell(h.duzey, h.duzey_etiketi))
     )
   );
 }
@@ -352,7 +387,7 @@ async function loadUsage() {
   $("u-stats").replaceChildren(
     stat("Denetlenen adres", n.toLocaleString("tr-TR"), "geçersiz: " + u.gecersiz_adres.toLocaleString("tr-TR")),
     stat("Yüksek risk", n ? pct(u.duzeyler.yuksek / n) : "–", u.duzeyler.yuksek.toLocaleString("tr-TR") + " adres"),
-    stat("Ortanca gecikme", u.gecikme ? tr(u.gecikme.ortanca_ms, 1) + " ms" : "–", u.gecikme ? "p95 " + tr(u.gecikme.p95_ms, 1) + " ms · son " + u.gecikme.ornek + " istek" : ""),
+    stat("Ortanca gecikme", u.gecikme ? tr(u.gecikme.ortanca_ms, 1) + " ms" : "–", u.gecikme ? "p95 " + tr(u.gecikme.p95_ms, 1) + " ms, son " + u.gecikme.ornek + " istekte" : ""),
     stat("LLM çağrı oranı", u.llm_cagri_orani === null ? "–" : pct(u.llm_cagri_orani), "puanlamada dil modeli kullanılan istekler"),
     stat("Sınıra takılan istek", u.sinira_takilan_istek.toLocaleString("tr-TR"), "istek sınırı nedeniyle reddedilen"),
     stat("Çalışma süresi", duration(u.calisma_suresi_sn), "son yeniden başlatmadan beri")
@@ -363,12 +398,12 @@ async function loadUsage() {
       const c = u.duzeyler[k] || 0;
       const fill = el("div", { className: "bar-fill" });
       fill.style.width = (n ? (100 * c) / n : 0) + "%";
-      const row = el("div", { className: "bar-row" }, el("span", { className: "bar-name", textContent: name }), el("div", { className: "bar-track" }, fill), el("span", { className: "bar-val", textContent: c.toLocaleString("tr-TR") + (n ? " · " + pct(c / n) : "") }));
+      const row = el("div", { className: "bar-row" }, el("span", { className: "bar-name", textContent: name }), el("div", { className: "bar-track" }, fill), el("span", { className: "bar-val", textContent: c.toLocaleString("tr-TR") + (n ? " adres, " + pct(c / n) : "") }));
       row.dataset.level = k;
       return row;
     })
   );
-  $("u-updated").textContent = "Son güncelleme: " + new Date().toLocaleTimeString("tr-TR") + " (10 saniyede bir yenilenir).";
+  $("u-updated").textContent = "Son güncelleme " + new Date().toLocaleTimeString("tr-TR") + ". Sayılar 10 saniyede bir yenilenir.";
 }
 
 // --- başlangıç: #sekme ve ?url= desteği ---

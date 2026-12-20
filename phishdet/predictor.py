@@ -110,6 +110,10 @@ class Predictor:
             notes.append("Kısaltılmış bağlantı: hedef adres URL metninden anlaşılamaz, dikkatli olun.")
         res = {"risk_puani": round(100 * s, 1), "duzey": level, "duzey_etiketi": LEVELS[level],
                "en_etkili_ozellikler": self.explainer.top(x) if explain else [],
-               "notlar": notes, "model_surumu": self.version, "sistem": self.system, "llm_kullanildi": used_llm}
+               "notlar": notes, "model_surumu": self.version, "sistem": self.system, "llm_kullanildi": used_llm,
+               # adresin bölümleri: panel, gerçek (kayıtlı) alan adını vurgulamak için kullanır
+               "parcalar": {"sema": parts.scheme, "alt_alan_adi": parts.subdomain,
+                            "kayitli_alan_adi": parts.registered_domain or parts.host,
+                            "kapi": parts.port, "yol": parts.path, "sorgu": parts.query, "ip": parts.is_ip}}
         res["gecikme_ms"] = round(1000 * (time.perf_counter() - t0), 2)
         return res

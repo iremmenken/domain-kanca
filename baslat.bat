@@ -1,4 +1,4 @@
-@echo off
+tas@echo off
 chcp 65001 >nul
 setlocal
 rem Oltalama URL Tespiti - servisi ve web panelini baslatir.
