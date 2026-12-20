@@ -1,0 +1,13 @@
+# Yalnızca servisi çalıştırmak için gerekenler (eğitim ve deney paketleri requirements.txt içindedir).
+# Sürümler modellerin eğitildiği ortamla aynıdır; kayıtlı modeller (joblib) sürüme duyarlıdır.
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+lightgbm==4.7.0
+shap==0.54.1
+joblib==1.6.0
+tldextract==5.4.0
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+transformers==5.27.1
+# torch ayrıca kurulur (Dockerfile: CPU sürümü)

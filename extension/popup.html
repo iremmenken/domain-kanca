@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Oltalama URL Denetçisi</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>Oltalama URL Denetçisi</h1>
+  </header>
+  <main>
+    <p id="host" class="host"></p>
+    <section id="result" class="result" hidden>
+      <div class="score-row">
+        <div id="score" class="score">–</div>
+        <div>
+          <div id="level" class="level"></div>
+          <div class="score-caption">Risk puanı (0–100)</div>
+        </div>
+      </div>
+      <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+      <ul id="notes" class="notes"></ul>
+      <h2>Kararı en çok etkileyen özellikler</h2>
+      <ol id="features" class="features"></ol>
+      <p id="meta" class="meta"></p>
+    </section>
+    <p id="message" class="message">Analiz ediliyor…</p>
+  </main>
+  <footer>
+    Yalnızca adres metni yerel servise gönderilir; sayfa içeriği, parola veya form verisi okunmaz.
+    Bu bir karar destek aracıdır; mutlak güvenlik garantisi vermez.
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

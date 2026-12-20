@@ -1,0 +1,46 @@
+{
+  "surum": "2026-12-19",
+  "phishtank": {
+    "ham": 41563,
+    "gecersiz": 11,
+    "temiz": 41379,
+    "yinelenen": 173,
+    "alan_adi_siniri_sonrasi": 16150
+  },
+  "mesru": {
+    "ham": 36771,
+    "gecersiz": 0,
+    "temiz": 35685,
+    "yinelenen": 1086
+  },
+  "phishtank_ham_satir": 41563,
+  "zamansal_kesim_utc": "2026-11-28 23:32:33+00:00",
+  "zamansal_dilim_toplam": 2423,
+  "zamansal_dilim_gorulmemis_alan_adi": 2250,
+  "bolmeler": {
+    "train": {
+      "toplam": 34523,
+      "oltalama": 9611,
+      "mesru": 24912,
+      "alan_adi": 11663
+    },
+    "val": {
+      "toplam": 4995,
+      "oltalama": 1439,
+      "mesru": 3556,
+      "alan_adi": 1689
+    },
+    "test": {
+      "toplam": 9891,
+      "oltalama": 2677,
+      "mesru": 7214,
+      "alan_adi": 3307
+    },
+    "temporal_test": {
+      "toplam": 9464,
+      "oltalama": 2250,
+      "mesru": 7214,
+      "alan_adi": 3040
+    }
+  }
+}

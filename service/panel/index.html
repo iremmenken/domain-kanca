@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oltalama URL Tespiti – Panel</title>
+  <link rel="stylesheet" href="/panel/panel.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 1.5 21 5v7c0 5-3.8 8.9-9 10.5C6.8 20.9 3 17 3 12V5z" fill="currentColor"/><path d="m7.8 12.2 3 3 5.5-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <h1>Oltalama URL Tespiti</h1>
+        <p id="model-line">Model bilgisi yükleniyor…</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="denetim">URL denetimi</button>
+      <button role="tab" aria-selected="false" data-tab="toplu">Toplu denetim</button>
+      <button role="tab" aria-selected="false" data-tab="dayaniklilik">Dayanıklılık denemesi</button>
+      <button role="tab" aria-selected="false" data-tab="sonuclar">Model ve sonuçlar</button>
+      <button role="tab" aria-selected="false" data-tab="kullanim">Kullanım</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- URL denetimi -->
+    <section id="tab-denetim" class="tab">
+      <form id="check-form" class="url-form">
+        <label for="url">Denetlenecek adres</label>
+        <div class="row">
+          <input id="url" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="https://ornek.com/sayfa" required>
+          <button type="submit" class="primary">Denetle</button>
+        </div>
+        <p class="hint">Yalnızca adres metni incelenir; sayfa ziyaret edilmez. Örnekler:
+          <button type="button" class="link" data-example="https://www.wikipedia.org/wiki/Phishing">meşru</button>
+          <button type="button" class="link" data-example="http://paypal.com.secure-login.example.xyz/verify/account?id=42">şüpheli</button>
+          <button type="button" class="link" data-example="http://192.168.10.5/l0g1n/">IP + gizlenmiş kelime</button>
+          <button type="button" class="link" data-example="https://bit.ly/3xYz12">kısaltılmış</button>
+        </p>
+      </form>
+      <p id="check-error" class="error" hidden></p>
+      <div id="check-result" class="result card" hidden>
+        <div class="score-block">
+          <div id="r-score" class="score">–</div>
+          <div>
+            <div id="r-level" class="level"></div>
+            <div class="caption">Risk puanı (0–100)</div>
+          </div>
+        </div>
+        <div class="gauge"><div id="r-fill" class="gauge-fill"></div><span id="r-med" class="tick"></span><span id="r-high" class="tick"></span></div>
+        <p class="caption gauge-caption">Çizgiler orta ve yüksek risk eşiklerini gösterir.</p>
+        <ul id="r-notes" class="notes"></ul>
+        <h3>Kararı en çok etkileyen özellikler</h3>
+        <ol id="r-features" class="features"></ol>
+        <p id="r-meta" class="caption"></p>
+      </div>
+      <div id="history-wrap" hidden>
+        <h2>Bu oturumdaki denetimler</h2>
+        <p class="caption">Liste yalnızca bu sekmenin belleğinde tutulur; sunucuda veya diskte saklanmaz.</p>
+        <div class="table-wrap"><table id="history"><thead><tr><th>Adres</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Toplu denetim -->
+    <section id="tab-toplu" class="tab" hidden>
+      <form id="batch-form">
+        <label for="batch-urls" id="batch-label">Her satıra bir adres (en fazla 200)</label>
+        <textarea id="batch-urls" rows="7" spellcheck="false" placeholder="https://ornek.com/&#10;http://baska-ornek.net/giris"></textarea>
+        <div class="row end"><button type="submit" class="primary">Tümünü denetle</button></div>
+      </form>
+      <p id="batch-error" class="error" hidden></p>
+      <div id="batch-summary" class="stats" hidden></div>
+      <div class="table-wrap" id="batch-wrap" hidden><table id="batch-table"><thead><tr><th>Adres</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <!-- Dayanıklılık denemesi -->
+    <section id="tab-dayaniklilik" class="tab" hidden>
+      <form id="tr-form" class="url-form">
+        <label for="tr-url">Kaçınma dönüşümleri uygulanacak adres</label>
+        <div class="row">
+          <input id="tr-url" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+                 value="http://secure-login.example.com/account/verify?id=42" required>
+          <button type="submit" class="primary">Dönüştür ve puanla</button>
+        </div>
+        <p class="hint">Adres, saldırganların kullandığı gizleme yöntemleriyle değiştirilir ve her hali yeniden puanlanır.
+          Dönüşümler yalnızca metin üzerinde yapılır.</p>
+      </form>
+      <p id="tr-error" class="error" hidden></p>
+      <div class="table-wrap" id="tr-wrap" hidden><table id="tr-table"><thead><tr><th>Dönüşüm</th><th>Sonuç adres</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <!-- Model ve sonuçlar -->
+    <section id="tab-sonuclar" class="tab" hidden>
+      <p id="m-error" class="error" hidden></p>
+      <div id="m-body" hidden>
+        <p id="m-running" class="notice" hidden></p>
+        <div id="m-stats" class="stats"></div>
+        <h2>Başarı ölçütleri</h2>
+        <div class="table-wrap"><table id="m-goals"><thead><tr><th>Ölçüt</th><th>Hedef</th><th>Gerçekleşen</th><th>Durum</th></tr></thead><tbody></tbody></table></div>
+
+        <h2>Aday sistemlerin karşılaştırması</h2>
+        <p class="caption" id="m-rule"></p>
+        <div class="table-wrap"><table id="m-cands"><thead><tr><th>Aday</th><th>Puan modeli</th><th class="num">PR-AUC normal</th><th class="num">PR-AUC zamansal</th><th class="num">PR-AUC saldırı</th><th class="num">Yanlış pozitif</th><th class="num">Ortanca / p95 (ms)</th><th class="num">LLM çağrısı</th></tr></thead><tbody></tbody></table></div>
+
+        <h2>Test sonuçları</h2>
+        <div class="row wrap">
+          <label class="inline" for="m-set">Küme</label>
+          <select id="m-set"></select>
+          <span class="caption">Değerler bootstrap ortalaması; köşeli parantez içinde %95 güven aralığı.</span>
+        </div>
+        <div class="table-wrap"><table id="m-table"><thead></thead><tbody></tbody></table></div>
+
+        <h2>Saldırıya dayanıklılık</h2>
+        <p class="caption">Sabit eşikte yakalanan oltalama adresi oranı (duyarlılık). “Temiz” sütunu aynı adreslerin dönüşümsüz halidir.</p>
+        <div class="table-wrap"><table id="m-robust"><thead></thead><tbody></tbody></table></div>
+
+        <h2>Veri</h2>
+        <div class="table-wrap"><table id="m-data"><thead><tr><th>Bölme</th><th class="num">Toplam</th><th class="num">Oltalama</th><th class="num">Meşru</th><th class="num">Kayıtlı alan adı</th></tr></thead><tbody></tbody></table></div>
+
+        <h2>Grafikler</h2>
+        <div id="m-figs" class="figs"></div>
+      </div>
+    </section>
+
+    <!-- Kullanım -->
+    <section id="tab-kullanim" class="tab" hidden>
+      <p class="caption">Servis son açıldığından beri toplu sayılar. Yalnızca sayaç tutulur; denetlenen adresler,
+        alan adları ve IP adresleri kaydedilmez. <span id="u-updated"></span></p>
+      <p id="u-error" class="error" hidden></p>
+      <div id="u-stats" class="stats"></div>
+      <h2>Uyarı düzeylerinin dağılımı</h2>
+      <div id="u-levels" class="bars card"></div>
+      <p id="u-limits" class="caption"></p>
+    </section>
+  </main>
+
+  <footer class="foot" id="foot">
+    Karar destek prototipidir; hiçbir bağlantı için mutlak güvenlik garantisi vermez. Adresler kaydedilmez ve
+    üçüncü taraflara gönderilmez.
+  </footer>
+  <script src="/panel/panel.js"></script>
+</body>
+</html>

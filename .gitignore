@@ -1,0 +1,20 @@
+.venv/
+.cache/
+__pycache__/
+.pytest_cache/
+*.pyc
+.ipynb_checkpoints/
+# Ham ve işlenmiş veriler büyük olduğu için depoya alınmaz; manifest ve istatistik dosyaları alınır.
+data/raw/*/*.csv
+data/raw/*/*.zip
+data/processed/*/*.csv
+models/_embed_cache/
+models/*/*.joblib
+results/*/scores.joblib
+# Servisin çalışması için gereken iki küçük model depoda tutulur (canlı dağıtım bunları kullanır).
+!models/*/gb_adv.joblib
+!models/*/llm_emb_adv.joblib
+# Deneme koşuları ve yerel günlükler
+models/deneme/
+results/deneme/
+results/*.log

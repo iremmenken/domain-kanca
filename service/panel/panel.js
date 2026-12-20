@@ -1,0 +1,382 @@
+// Web paneli. Tüm metinler textContent ile yazılır; sunucudan gelen değerler HTML olarak yorumlanmaz.
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...children);
+  return n;
+};
+const tr = (x, nd = 3) => Number(x).toFixed(nd).replace(".", ",");
+const pct = (x, nd = 1) => "%" + tr(100 * x, nd);
+const SYS = { features: "Özellik tabanlı model", llm: "LLM tabanlı model", cascade: "Kademeli yapı", ensemble: "Birleşik yapı" };
+let modelInfo = null;
+let metricsLoaded = false;
+let batchMax = 200;
+let usageTimer = null;
+const checks = [];
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+  if (!res.ok) {
+    let detail = "İstek başarısız oldu (" + res.status + ").";
+    try {
+      const j = await res.json();
+      if (typeof j.detail === "string") detail = j.detail;
+    } catch {
+      /* gövde JSON değil */
+    }
+    throw new Error(detail);
+  }
+  return res.json();
+}
+function setError(id, msg) {
+  const e = $(id);
+  e.hidden = !msg;
+  e.textContent = msg || "";
+}
+function levelCell(level, text) {
+  const td = el("td", {}, el("span", { className: "pill", textContent: text }));
+  td.dataset.level = level;
+  return td;
+}
+function busy(form, on) {
+  form.querySelector("button[type=submit]").disabled = on;
+}
+
+// --- sekmeler (adres çubuğundaki #sekme ile doğrudan açılabilir) ---
+const tabButtons = [...document.querySelectorAll(".tabs button")];
+function showTab(name) {
+  if (!tabButtons.some((b) => b.dataset.tab === name)) name = "denetim";
+  tabButtons.forEach((x) => x.setAttribute("aria-selected", String(x.dataset.tab === name)));
+  document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + name));
+  if (name === "sonuclar" && !metricsLoaded) loadMetrics();
+  clearInterval(usageTimer);
+  if (name === "kullanim") {
+    loadUsage();
+    usageTimer = setInterval(loadUsage, 10000);
+  }
+}
+tabButtons.forEach((b) =>
+  b.addEventListener("click", () => {
+    history.replaceState(null, "", "#" + b.dataset.tab);
+    showTab(b.dataset.tab);
+  })
+);
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+
+// --- model bilgisi ---
+(async () => {
+  try {
+    modelInfo = await api("/v1/model");
+    $("model-line").textContent = SYS[modelInfo.sistem] + " · sürüm " + modelInfo.model_surumu + " · " + modelInfo.ozellik_sayisi + " özellik";
+    batchMax = modelInfo.toplu_sinir || 200;
+    $("batch-label").textContent = "Her satıra bir adres (en fazla " + batchMax + ")";
+    const where = modelInfo.ortam === "canli" ? "Adresler bu sunucuda işlenir; " : "Servis yalnızca bu bilgisayarda çalışır; adresler ";
+    $("foot").textContent = "Karar destek prototipidir; hiçbir bağlantı için mutlak güvenlik garantisi vermez. " + where + "kaydedilmez ve üçüncü taraflara gönderilmez.";
+    $("u-limits").textContent = modelInfo.istek_siniri_dakika
+      ? "İstek sınırı: istemci başına dakikada " + modelInfo.istek_siniri_dakika + " adres; toplu denetimde istek başına en fazla " + batchMax + " adres."
+      : "";
+  } catch {
+    $("model-line").textContent = "Model bilgisi alınamadı.";
+  }
+})();
+
+// --- tek URL denetimi ---
+function renderResult(r) {
+  const box = $("check-result");
+  box.hidden = false;
+  box.dataset.level = r.duzey;
+  $("r-score").textContent = Math.round(r.risk_puani);
+  $("r-level").textContent = r.duzey_etiketi;
+  $("r-fill").style.width = Math.max(1.5, Math.min(100, r.risk_puani)) + "%";
+  if (modelInfo) {
+    $("r-med").style.left = 100 * modelInfo.esikler.orta + "%";
+    $("r-high").style.left = 100 * modelInfo.esikler.yuksek + "%";
+  }
+  $("r-notes").replaceChildren(...r.notlar.map((n) => el("li", { textContent: n })));
+  $("r-features").replaceChildren(
+    ...r.en_etkili_ozellikler.map((f) => {
+      const up = f.katki > 0;
+      return el(
+        "li",
+        {},
+        el("span", { className: "name", textContent: f.aciklama }),
+        el("span", { className: "value", textContent: f.deger }),
+        el("span", { className: "dir " + (up ? "up" : "down"), textContent: (up ? "▲ " : "▼ ") + f.yon + " (" + (up ? "+" : "") + tr(f.katki, 2) + ")" })
+      );
+    })
+  );
+  $("r-meta").textContent = SYS[r.sistem] + (r.llm_kullanildi ? " (LLM kullanıldı)" : "") + " · model " + r.model_surumu + " · " + tr(r.gecikme_ms, 1) + " ms";
+}
+function renderChecks() {
+  $("history-wrap").hidden = checks.length === 0;
+  $("history").tBodies[0].replaceChildren(
+    ...checks.map((h) =>
+      el("tr", {}, el("td", { className: "url", textContent: h.url }), el("td", { className: "num", textContent: Math.round(h.risk_puani) }), levelCell(h.duzey, h.duzey_etiketi))
+    )
+  );
+}
+$("check-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const url = $("url").value.trim();
+  if (!url) return;
+  setError("check-error");
+  busy(ev.target, true);
+  try {
+    const r = await api("/v1/predict", { url, aciklama: true });
+    renderResult(r);
+    checks.unshift({ url, ...r });
+    if (checks.length > 50) checks.pop();
+    renderChecks();
+  } catch (e) {
+    $("check-result").hidden = true;
+    setError("check-error", e.message);
+  } finally {
+    busy(ev.target, false);
+  }
+});
+document.querySelectorAll("[data-example]").forEach((b) =>
+  b.addEventListener("click", () => {
+    $("url").value = b.dataset.example;
+    $("check-form").requestSubmit();
+  })
+);
+
+// --- toplu denetim ---
+$("batch-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const urls = $("batch-urls").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  setError("batch-error");
+  if (!urls.length) return setError("batch-error", "En az bir adres girin.");
+  if (urls.length > batchMax) return setError("batch-error", "En fazla " + batchMax + " adres gönderilebilir (" + urls.length + " girildi).");
+  busy(ev.target, true);
+  try {
+    const { sonuclar } = await api("/v1/batch", { urls });
+    const order = { yuksek: 0, orta: 1, belirsiz: 2, dusuk: 3 };
+    sonuclar.sort((a, b) => (a.gecerli ? order[a.duzey] : 4) - (b.gecerli ? order[b.duzey] : 4) || (b.risk_puani || 0) - (a.risk_puani || 0));
+    const count = (lv) => sonuclar.filter((s) => s.gecerli && s.duzey === lv).length;
+    const stat = (k, v) => el("div", { className: "stat" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v }));
+    $("batch-summary").hidden = false;
+    $("batch-summary").replaceChildren(
+      stat("Toplam", sonuclar.length),
+      stat("Yüksek risk", count("yuksek")),
+      stat("Orta risk", count("orta")),
+      stat("Belirsiz", count("belirsiz")),
+      stat("Düşük risk", count("dusuk")),
+      stat("Geçersiz", sonuclar.filter((s) => !s.gecerli).length)
+    );
+    $("batch-wrap").hidden = false;
+    $("batch-table").tBodies[0].replaceChildren(
+      ...sonuclar.map((s) =>
+        s.gecerli
+          ? el("tr", {}, el("td", { className: "url", textContent: s.url }), el("td", { className: "num", textContent: Math.round(s.risk_puani) }), levelCell(s.duzey, s.duzey_etiketi))
+          : el("tr", {}, el("td", { className: "url", textContent: s.url }), el("td", { className: "num", textContent: "–" }), el("td", { textContent: "Geçersiz adres" }))
+      )
+    );
+  } catch (e) {
+    setError("batch-error", e.message);
+  } finally {
+    busy(ev.target, false);
+  }
+});
+
+// --- dayanıklılık denemesi ---
+$("tr-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  setError("tr-error");
+  busy(ev.target, true);
+  try {
+    const { sonuclar } = await api("/v1/transform", { url: $("tr-url").value.trim() });
+    $("tr-wrap").hidden = false;
+    $("tr-table").tBodies[0].replaceChildren(
+      ...sonuclar.map((s) => {
+        const name = el("td", { textContent: s.ad });
+        if (s.egitimde_goruldu !== null) {
+          const note = s.donusum === "shortener" ? "kural ile işaretlenir" : s.egitimde_goruldu ? "eğitimde görüldü" : "eğitimde görülmedi";
+          name.append(el("span", { className: "sub", textContent: note }));
+        }
+        return el("tr", {}, name, el("td", { className: "url", textContent: s.url }), el("td", { className: "num", textContent: Math.round(s.risk_puani) }), levelCell(s.duzey, s.duzey_etiketi));
+      })
+    );
+  } catch (e) {
+    $("tr-wrap").hidden = true;
+    setError("tr-error", e.message);
+  } finally {
+    busy(ev.target, false);
+  }
+});
+
+// --- model ve sonuçlar ---
+const COLS = [
+  ["kesinlik", "Kesinlik"],
+  ["duyarlilik", "Duyarlılık"],
+  ["f1", "F1"],
+  ["pr_auc", "PR-AUC"],
+  ["roc_auc", "ROC-AUC"],
+  ["yanlis_pozitif_orani", "Yanlış pozitif oranı"],
+];
+const ci = (v) => tr(v.ortalama) + " [" + tr(v.alt) + "–" + tr(v.ust) + "]";
+const numTd = (text) => el("td", { className: "num", textContent: text });
+
+async function loadMetrics() {
+  let data;
+  try {
+    data = await api("/v1/metrics");
+  } catch (e) {
+    return setError("m-error", e.message);
+  }
+  metricsLoaded = true;
+  const R = data.sonuclar;
+  const M = R.olcutler;
+  const L = data.etiketler;
+  const chosen = R.secilen;
+  const best = R.adaylar[data.calisan_sistem] ? data.calisan_sistem : chosen;   // tablolar çalışan sisteme göre vurgulanır
+  const pm = R.adaylar[best].puan_modeli;
+  if (best !== chosen) {
+    $("m-running").hidden = false;
+    $("m-running").textContent =
+      "Deneylerde seçilen sistem " + SYS[chosen] + "; bu sunucu " + SYS[best] + " ile çalışıyor. Aşağıdaki özet bu sunucuda çalışan sisteme aittir. " +
+      "Gecikme değerleri deney makinesinde (GPU) ölçülmüştür; bu sunucudaki güncel gecikme Kullanım sekmesindedir.";
+  }
+  const T = M.test[pm];
+  const lat = R.gecikme[best];
+  $("m-body").hidden = false;
+
+  const stat = (k, v, s) =>
+    el("div", { className: "stat" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v }), el("div", { className: "s", textContent: s || "" }));
+  $("m-stats").replaceChildren(
+    stat(best === chosen ? "Seçilen sistem" : "Çalışan sistem", SYS[best], L[pm]),
+    stat("PR-AUC (normal test)", tr(T.pr_auc.deger), "zamansal " + tr(M.temporal_test[pm].pr_auc.deger)),
+    stat("Duyarlılık", pct(T.duyarlilik.deger), "yüksek risk eşiğinde"),
+    stat("Yanlış pozitif oranı", pct(T.yanlis_pozitif_orani.deger, 2), "hedef ≤ " + pct(R.hedefler.fpr, 0)),
+    stat("p95 gecikme", lat ? tr(lat.p95_ms, 1) + " ms" : "–", lat ? "ortanca " + tr(lat.ortanca_ms, 1) + " ms" : "")
+  );
+
+  const goal = (name, target, actual, ok) =>
+    el("tr", {}, el("td", { textContent: name }), el("td", { textContent: target }), el("td", { textContent: actual }), el("td", { className: ok ? "ok" : "bad", textContent: ok ? "Sağlandı" : "Sağlanmadı" }));
+  const lr = M.test.lr.pr_auc.deger;
+  const goals = [
+    goal("Temel modele (Lojistik Regresyon) göre daha yüksek PR-AUC", "> " + tr(lr), tr(T.pr_auc.deger), T.pr_auc.deger > lr),
+    goal("Yanlış pozitif oranı (normal test)", "≤ " + pct(R.hedefler.fpr, 0), pct(T.yanlis_pozitif_orani.deger, 2), T.yanlis_pozitif_orani.deger <= R.hedefler.fpr),
+  ];
+  if (lat) goals.push(goal("p95 gecikme (süreç içi, açıklama dahil)", "≤ " + R.hedefler.p95_ms + " ms", tr(lat.p95_ms, 1) + " ms", lat.p95_ms <= R.hedefler.p95_ms));
+  if (R.api) goals.push(goal("p95 gecikme (HTTP uçtan uca)", "≤ " + R.hedefler.p95_ms + " ms", tr(R.api.p95_ms, 1) + " ms", R.api.p95_ms <= R.hedefler.p95_ms));
+  $("m-goals").tBodies[0].replaceChildren(...goals);
+
+  $("m-rule").textContent =
+    "Seçim kuralı: " + R.secim_kurali;
+  $("m-cands").tBodies[0].replaceChildren(
+    ...Object.entries(R.adaylar).map(([n, c]) => {
+      const s = R.aday_ozetleri[n];
+      const l = R.gecikme[n];
+      return el(
+        "tr",
+        { className: n === best ? "selected" : "" },
+        el("td", { textContent: SYS[n] + (n === chosen ? " (seçilen)" : "") + (n === best && best !== chosen ? " (bu sunucuda)" : "") }),
+        el("td", { textContent: L[c.puan_modeli] }),
+        numTd(tr(s.pr_auc.test)),
+        numTd(tr(s.pr_auc.temporal_test)),
+        numTd(tr(s.pr_auc.adv_combined)),
+        numTd(pct(s.test_fpr, 2)),
+        numTd(l ? tr(l.ortanca_ms, 1) + " / " + tr(l.p95_ms, 1) : "–"),
+        numTd(l ? pct(l.llm_cagri_orani) : "–")
+      );
+    })
+  );
+
+  const sets = [["test", "Normal test"], ["temporal_test", "Zamansal test"], ...Object.entries(data.donusumler).map(([k, v]) => ["adv_" + k, "Saldırı: " + v.ad])];
+  const sel = $("m-set");
+  sel.replaceChildren(...sets.map(([k, name]) => el("option", { value: k, textContent: name })));
+  const drawSet = () => {
+    const t = $("m-table");
+    t.tHead.replaceChildren(el("tr", {}, el("th", { textContent: "Model" }), ...COLS.map(([, c]) => el("th", { className: "num", textContent: c }))));
+    t.tBodies[0].replaceChildren(
+      ...Object.entries(M[sel.value]).map(([m, d]) => el("tr", { className: m === pm ? "selected" : "" }, el("td", { textContent: L[m] }), ...COLS.map(([k]) => numTd(ci(d[k])))))
+    );
+  };
+  sel.addEventListener("change", drawSet);
+  drawSet();
+
+  const names = Object.keys(data.donusumler);
+  const rb = $("m-robust");
+  rb.tHead.replaceChildren(
+    el(
+      "tr",
+      {},
+      el("th", { textContent: "Model" }),
+      el("th", { className: "num", textContent: "Temiz" }),
+      ...names.map((n) => el("th", { className: "num", textContent: data.donusumler[n].ad + (data.donusumler[n].yalniz_test ? " (yalnız test)" : "") }))
+    )
+  );
+  rb.tBodies[0].replaceChildren(
+    ...Object.keys(M.test)
+      .filter((m) => m !== "llm_zero" && m !== "llm_few")
+      .map((m) =>
+        el(
+          "tr",
+          { className: m === pm ? "selected" : "" },
+          el("td", { textContent: L[m] }),
+          numTd(pct(M.adv_clean_reference[m].duyarlilik.deger)),
+          ...names.map((n) => numTd(pct(M["adv_" + n][m].duyarlilik.deger)))
+        )
+      )
+  );
+
+  if (data.veri) {
+    const TRN = { train: "Eğitim", val: "Doğrulama", test: "Normal test", temporal_test: "Zamansal test" };
+    $("m-data").tBodies[0].replaceChildren(
+      ...Object.entries(data.veri.bolmeler).map(([k, v]) =>
+        el("tr", {}, el("td", { textContent: TRN[k] || k }), ...["toplam", "oltalama", "mesru", "alan_adi"].map((c) => numTd(v[c].toLocaleString("tr-TR"))))
+      )
+    );
+  }
+  const ALT = { "pr_egrileri.png": "Kesinlik-duyarlılık eğrileri", "shap_onem.png": "SHAP özellik önemi" };
+  $("m-figs").replaceChildren(...data.sekiller.map((f) => el("img", { src: "/figures/" + f, alt: ALT[f] || f, loading: "lazy" })));
+}
+
+// --- kullanım istatistikleri (yalnızca sayaçlar) ---
+function duration(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return d ? d + " gün " + h + " sa" : h ? h + " sa " + m + " dk" : m ? m + " dk" : sec + " sn";
+}
+async function loadUsage() {
+  let u;
+  try {
+    u = await api("/v1/stats");
+  } catch (e) {
+    return setError("u-error", e.message);
+  }
+  setError("u-error");
+  const stat = (k, v, s) =>
+    el("div", { className: "stat" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: v }), el("div", { className: "s", textContent: s || "" }));
+  const n = u.toplam_denetim;
+  $("u-stats").replaceChildren(
+    stat("Denetlenen adres", n.toLocaleString("tr-TR"), "geçersiz: " + u.gecersiz_adres.toLocaleString("tr-TR")),
+    stat("Yüksek risk", n ? pct(u.duzeyler.yuksek / n) : "–", u.duzeyler.yuksek.toLocaleString("tr-TR") + " adres"),
+    stat("Ortanca gecikme", u.gecikme ? tr(u.gecikme.ortanca_ms, 1) + " ms" : "–", u.gecikme ? "p95 " + tr(u.gecikme.p95_ms, 1) + " ms · son " + u.gecikme.ornek + " istek" : ""),
+    stat("LLM çağrı oranı", u.llm_cagri_orani === null ? "–" : pct(u.llm_cagri_orani), "puanlamada dil modeli kullanılan istekler"),
+    stat("Sınıra takılan istek", u.sinira_takilan_istek.toLocaleString("tr-TR"), "istek sınırı nedeniyle reddedilen"),
+    stat("Çalışma süresi", duration(u.calisma_suresi_sn), "son yeniden başlatmadan beri")
+  );
+  const NAMES = { yuksek: "Yüksek risk", orta: "Orta risk", belirsiz: "Belirsiz", dusuk: "Düşük risk" };
+  $("u-levels").replaceChildren(
+    ...Object.entries(NAMES).map(([k, name]) => {
+      const c = u.duzeyler[k] || 0;
+      const fill = el("div", { className: "bar-fill" });
+      fill.style.width = (n ? (100 * c) / n : 0) + "%";
+      const row = el("div", { className: "bar-row" }, el("span", { className: "bar-name", textContent: name }), el("div", { className: "bar-track" }, fill), el("span", { className: "bar-val", textContent: c.toLocaleString("tr-TR") + (n ? " · " + pct(c / n) : "") }));
+      row.dataset.level = k;
+      return row;
+    })
+  );
+  $("u-updated").textContent = "Son güncelleme: " + new Date().toLocaleTimeString("tr-TR") + " (10 saniyede bir yenilenir).";
+}
+
+// --- başlangıç: #sekme ve ?url= desteği ---
+showTab(location.hash.slice(1));
+const initialUrl = new URLSearchParams(location.search).get("url");
+if (initialUrl) {
+  $("url").value = initialUrl;
+  $("tr-url").value = initialUrl;
+  $("check-form").requestSubmit();
+  if (location.hash === "#dayaniklilik") $("tr-form").requestSubmit();
+}

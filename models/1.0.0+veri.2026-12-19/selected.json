@@ -1,0 +1,107 @@
+{
+  "sistem": "ensemble",
+  "ozellik_modeli": "gb_adv",
+  "llm_modeli": "llm_emb_adv",
+  "puan_modeli": "ensemble",
+  "esikler": {
+    "yuksek": 0.820419430732727,
+    "orta": 0.46251389384269714
+  },
+  "model_surumu": "1.0.0+veri.2026-12-19",
+  "secim_gerekcesi": {
+    "aday_ozetleri": {
+      "features": {
+        "secim_puani": 0.9592429901027302,
+        "dogrulama_pr_auc": {
+          "val": 0.9453412059491537,
+          "val_adv_combined": 0.9731447742563066
+        },
+        "pr_auc_ortalama": 0.9530306674774877,
+        "pr_auc": {
+          "test": 0.9529208710779296,
+          "temporal_test": 0.9269584801106325,
+          "adv_combined": 0.979212651243901
+        },
+        "test_fpr": 0.005960632104241752,
+        "test_duyarlilik": 0.770638774747852
+      },
+      "llm": {
+        "secim_puani": 0.9739154729929891,
+        "dogrulama_pr_auc": {
+          "val": 0.9713728263678645,
+          "val_adv_combined": 0.9764581196181137
+        },
+        "pr_auc_ortalama": 0.9714638797366177,
+        "pr_auc": {
+          "test": 0.9722152922276486,
+          "temporal_test": 0.9618374559321605,
+          "adv_combined": 0.9803388910500441
+        },
+        "test_fpr": 0.007208206265594677,
+        "test_duyarlilik": 0.7848337691445648
+      },
+      "cascade": {
+        "secim_puani": 0.979774726055207,
+        "dogrulama_pr_auc": {
+          "val": 0.9736905608928552,
+          "val_adv_combined": 0.9858588912175588
+        },
+        "pr_auc_ortalama": 0.973732355516566,
+        "pr_auc": {
+          "test": 0.9706004371350714,
+          "temporal_test": 0.9640008260356949,
+          "adv_combined": 0.9865958033789317
+        },
+        "test_fpr": 0.007069586914333241,
+        "test_duyarlilik": 0.8311542771759433
+      },
+      "ensemble": {
+        "secim_puani": 0.9817929250877091,
+        "dogrulama_pr_auc": {
+          "val": 0.9761619788179896,
+          "val_adv_combined": 0.9874238713574286
+        },
+        "pr_auc_ortalama": 0.979305273844,
+        "pr_auc": {
+          "test": 0.9771225253716658,
+          "temporal_test": 0.9711132310694415,
+          "adv_combined": 0.9896800650908926
+        },
+        "test_fpr": 0.008733019129470474,
+        "test_duyarlilik": 0.8591707134852447
+      }
+    },
+    "gecikme": {
+      "features": {
+        "ortanca_ms": 13.739700000087396,
+        "p95_ms": 14.458694999962063,
+        "ortalama_ms": 14.046974333333916,
+        "llm_cagri_orani": 0.0,
+        "n": 300
+      },
+      "llm": {
+        "ortanca_ms": 70.46244999992268,
+        "p95_ms": 111.9731550000779,
+        "ortalama_ms": 77.09041000000373,
+        "llm_cagri_orani": 1.0,
+        "n": 300
+      },
+      "cascade": {
+        "ortanca_ms": 21.640949999891745,
+        "p95_ms": 114.31508500015752,
+        "ortalama_ms": 45.088138666683335,
+        "llm_cagri_orani": 0.37,
+        "n": 300
+      },
+      "ensemble": {
+        "ortanca_ms": 88.75754999985475,
+        "p95_ms": 117.13859000024058,
+        "ortalama_ms": 89.04663433330673,
+        "llm_cagri_orani": 1.0,
+        "n": 300
+      }
+    },
+    "p95_siniri_ms": 200.0,
+    "kural": "p95 gecikme sınırını sağlayan adaylar arasında doğrulama kümesinin normal ve birleşik saldırı uygulanmış hallerindeki ortalama PR-AUC'si en yüksek olan; fark 0,002'den küçükse daha basit olan. Test kümeleri seçimde kullanılmaz."
+  }
+}
