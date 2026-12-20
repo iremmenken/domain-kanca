@@ -65,3 +65,15 @@ def test_stats_and_model_expose_live_settings(client):
 def test_security_headers(client):
     h = client.get("/").headers
     assert h["x-content-type-options"] == "nosniff" and "default-src 'self'" in h["content-security-policy"]
+
+
+def test_detailed_result_is_opt_in(client):
+    u = "http://paypal.com.secure-login.example.xyz/verify/account?id=42"
+    assert client.post("/v1/predict", json={"url": u}).json()["ayrinti"] is None
+    d = client.post("/v1/predict", json={"url": u, "ayrinti": True}).json()
+    a = d["ayrinti"]
+    assert d["parcalar"]["kayitli_alan_adi"] == "example.xyz"
+    assert a["bulgular"] and a["oneriler"] and a["adres"]["alt_alan_adi"] == "paypal.com.secure-login"
+    assert len(a["ozellikler"]) + len(a["kullanilmayan_ozellikler"]) == 38
+    assert abs(a["ozellikler"][0]["katki"]) >= abs(a["ozellikler"][-1]["katki"])
+    assert a["puan"]["sonuc"] == d["risk_puani"]

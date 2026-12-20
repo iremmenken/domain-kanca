@@ -141,7 +141,61 @@ button.link { appearance: none; border: 0; background: none; padding: 0; margin:
 .key { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin: 0 6px 0 0; vertical-align: -1px; }
 .key-down { background: var(--low); }
 .key-up { background: var(--high); margin-left: 16px; }
-#r-meta { margin: 18px 0 0; }
+
+/* ---------- ayrıntılı inceleme ---------- */
+.gap { margin: 12px 0 0; font-size: 15px; color: var(--muted); }
+.block { margin-top: 34px; }
+.block > h3 { font-size: 19px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 12px; }
+
+.findings { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.findings li { --sev: var(--unk); display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; padding: 13px 0;
+  border-bottom: 1px solid var(--line); }
+.findings li[data-sev="uyari"] { --sev: var(--high); }
+.findings li[data-sev="dikkat"] { --sev: var(--mid); }
+.findings li[data-sev="olumlu"] { --sev: var(--low); }
+.findings .sev { font-size: 13.5px; font-weight: 700; color: var(--sev); border-left: 4px solid var(--sev); padding-left: 9px;
+  align-self: start; line-height: 1.5; }
+.findings strong { font-weight: 650; }
+.findings p { margin: 3px 0 0; color: var(--muted); font-size: 15px; max-width: 68ch; overflow-wrap: anywhere; }
+
+.advice { margin: 0; padding: 14px 18px 14px 36px; background: var(--tone-bg); border-left: 4px solid var(--tone); }
+.advice li { margin: 4px 0; max-width: 68ch; }
+
+.models { display: grid; gap: 10px; }
+.m-row { --tone: var(--unk); display: grid; grid-template-columns: 130px 1fr 92px; gap: 14px; align-items: center; }
+.m-row[data-level="dusuk"] { --tone: var(--low); }
+.m-row[data-level="orta"] { --tone: var(--mid); }
+.m-row[data-level="yuksek"] { --tone: var(--high); }
+.m-row.final { padding-top: 10px; border-top: 1px solid var(--line); font-weight: 700; }
+.m-name { font-size: 15px; }
+.m-track { position: relative; height: 14px; background: var(--soft); border-radius: 3px; }
+.m-track i { display: block; height: 100%; background: var(--tone); border-radius: 3px; }
+.m-track.off { background: repeating-linear-gradient(135deg, var(--soft) 0 6px, transparent 6px 12px); }
+.m-tick { position: absolute; top: -3px; bottom: -3px; width: 1.5px; background: var(--ink); opacity: .55; }
+.m-val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m-track.off + .m-val { color: var(--muted); font-size: 14px; }
+#d-method { margin: 12px 0 0; }
+
+.more { margin-top: 16px; }
+.more summary { cursor: pointer; color: var(--accent); font-weight: 650; padding: 4px 0; width: fit-content; }
+.more[open] summary { margin-bottom: 8px; }
+#d-all td.val { font: 14px/1.45 var(--mono); color: var(--muted); }
+#d-all .barcol { width: 34%; min-width: 150px; font-size: 13px; color: var(--muted); }
+#d-all tr.unused td { color: var(--muted); }
+#d-all .contrib { height: 16px; }
+#d-all .contrib i { height: 10px; }
+
+.parts { margin: 0; border-top: 1px solid var(--line); }
+.parts > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.parts dt { color: var(--muted); font-size: 14.5px; }
+.parts dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.parts dd.mono { font: 14.5px/1.5 var(--mono); }
+
+.result-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 26px; }
+.result-foot .caption { margin: 0; }
+button.ghost { appearance: none; background: none; border: 1.5px solid var(--accent); color: var(--accent); border-radius: 6px;
+  font: 650 14.5px/1 var(--sans); padding: 10px 16px; cursor: pointer; }
+button.ghost:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
 /* ---------- tablolar ---------- */
 .table-wrap { overflow-x: auto; margin-top: 12px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); background: var(--surface); }
@@ -201,5 +255,8 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 10%, transparent);
   .features .amount { grid-column: 1; }
   .bar-row { grid-template-columns: 90px 1fr; }
   .bar-val { grid-column: 1 / -1; text-align: left; }
+  .findings li { grid-template-columns: 1fr; gap: 4px; }
+  .m-row { grid-template-columns: 110px 1fr 70px; gap: 10px; }
+  .parts > div { grid-template-columns: 1fr; gap: 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .pin, .bar-fill { transition: none; } }

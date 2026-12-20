@@ -67,11 +67,46 @@
             <span id="l-low">Düşük</span><span id="l-mid">Orta</span><span id="l-high">Yüksek</span>
           </div>
         </div>
+        <p id="r-gap" class="gap"></p>
         <ul id="r-notes" class="notes"></ul>
-        <h3>Kararı en çok etkileyen üç özellik</h3>
-        <ol id="r-features" class="features"></ol>
-        <p class="legend"><span class="key key-down"></span>riski azaltıyor <span class="key key-up"></span>riski artırıyor</p>
-        <p id="r-meta" class="caption"></p>
+
+        <section id="d-findings-wrap" class="block" hidden>
+          <h3>Adreste saptananlar</h3>
+          <ul id="d-findings" class="findings"></ul>
+        </section>
+
+        <section id="d-advice-wrap" class="block" hidden>
+          <h3>Ne yapmalı</h3>
+          <ul id="d-advice" class="advice"></ul>
+        </section>
+
+        <section id="d-score-wrap" class="block" hidden>
+          <h3>Puan nasıl oluştu</h3>
+          <div id="d-score" class="models"></div>
+          <p id="d-method" class="caption"></p>
+        </section>
+
+        <section class="block">
+          <h3>Kararı en çok etkileyen üç özellik</h3>
+          <ol id="r-features" class="features"></ol>
+          <p class="legend"><span class="key key-down"></span>riski azaltıyor <span class="key key-up"></span>riski artırıyor</p>
+          <details id="d-all-wrap" class="more" hidden>
+            <summary id="d-all-summary">Tüm özellikleri göster</summary>
+            <p class="caption">Özellik modelinin bu adres için hesapladığı her değer ve o değerin puana katkısı. Katkılar
+              logit ölçeğindedir: sıfırdan büyükse riski artırır, küçükse azaltır. En etkili olan en üsttedir.</p>
+            <div class="table-wrap"><table id="d-all"><thead><tr><th>Özellik</th><th>Değer</th><th class="num">Katkı</th><th class="barcol">Yön ve büyüklük</th></tr></thead><tbody></tbody></table></div>
+          </details>
+        </section>
+
+        <section id="d-address-wrap" class="block" hidden>
+          <h3>Adresin bölümleri</h3>
+          <dl id="d-address" class="parts"></dl>
+        </section>
+
+        <div class="result-foot">
+          <p id="r-meta" class="caption"></p>
+          <button type="button" id="d-download" class="ghost" hidden>Raporu indir (JSON)</button>
+        </div>
       </article>
 
       <div id="history-wrap" hidden>

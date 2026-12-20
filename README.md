@@ -74,7 +74,7 @@ Paneldeki sekmeler:
 |---|---|---|
 | GET | `/health` | Servis durumu |
 | GET | `/v1/model` | Model sürümü, sistem türü, eşikler |
-| POST | `/v1/predict` | `{"url": "...", "aciklama": true}` → risk puanı, düzey, en etkili özellikler |
+| POST | `/v1/predict` | `{"url": "...", "aciklama": true, "ayrinti": true}` → risk puanı, düzey, en etkili özellikler; `ayrinti` ile bulgular, puanın oluşumu, tüm özellik katkıları, adres bölümleri ve öneriler |
 | POST | `/v1/batch` | `{"urls": ["...", "..."]}` → toplu puanlama |
 | POST | `/v1/transform` | `{"url": "..."}` → kaçınma dönüşümleri ve puanları |
 | GET | `/v1/metrics` | Deney sonuçları |

@@ -104,6 +104,8 @@ async def security_headers(request: Request, call_next):
 class PredictRequest(BaseModel):
     url: str = Field(min_length=1, max_length=MAX_URL_LENGTH, description="Değerlendirilecek URL (yalnızca metin)")
     aciklama: bool = Field(default=True, description="En etkili özellikler döndürülsün mü")
+    ayrinti: bool = Field(default=False, description="Ayrıntılı inceleme (adres bölümleri, bulgular, puanın "
+                                                     "oluşumu, tüm özellik katkıları, öneriler) döndürülsün mü")
 
 
 class Feature(BaseModel):
@@ -135,6 +137,7 @@ class PredictResponse(BaseModel):
     llm_kullanildi: bool
     parcalar: UrlPartsOut
     gecikme_ms: float
+    ayrinti: dict | None = None
 
 
 @app.get("/health")
@@ -156,7 +159,7 @@ def model_info():
 def predict(req: PredictRequest, request: Request):
     charge(request)
     try:
-        r = state["predictor"].predict(req.url, explain=req.aciklama)
+        r = state["predictor"].predict(req.url, explain=req.aciklama, detail=req.ayrinti)
     except ValueError:
         usage.record(None)
         raise HTTPException(status_code=422, detail=INVALID)

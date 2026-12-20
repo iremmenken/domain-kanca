@@ -1,0 +1,54 @@
+"""Ayrıntılı inceleme: bulgular, adres bölümleri ve puan açıklaması."""
+from phishdet import detail
+from phishdet.features import extract_features
+from phishdet.urls import parse_url
+
+
+def _find(url):
+    p = parse_url(url)
+    return {b["baslik"]: b for b in detail.findings(p, extract_features(p))}
+
+
+def test_brand_outside_domain_names_the_real_domain():
+    f = _find("http://paypal.com.secure-login.example.xyz/verify/account?id=42")
+    b = f["Marka adı gerçek alan adının dışında geçiyor"]
+    assert b["siddet"] == "uyari" and "paypal" in b["aciklama"] and "example.xyz" in b["aciklama"]
+    assert "Bağlantı şifresiz (http)" in f and ".xyz uzantısı kötüye kullanımda sık görülüyor" in f
+
+
+def test_ip_and_hidden_words():
+    f = _find("http://192.168.10.5:8080/l0g1n/")
+    assert "Alan adı yerine IP adresi kullanılıyor" in f
+    assert "login" in f["Gizlenmiş kelimeler var"]["aciklama"]
+    assert "Standart dışı kapı kullanılıyor" in f
+
+
+def test_lookalike_domain_is_reported_as_imitation():
+    f = _find("http://xn--pypal-4ve.com/")
+    assert "paypal" in f["Alan adı bir markayı taklit ediyor"]["aciklama"]
+    assert "Latin harflerine benzeyen yabancı karakterler var" in f
+    assert "Alan adında çok sayıda tire veya rakam" not in f      # punycode öneki tire sayılmaz
+
+
+def test_clean_address_has_no_warnings_and_https_is_not_praised():
+    p = parse_url("https://www.wikipedia.org/wiki/Phishing")
+    bs = detail.findings(p, extract_features(p))
+    assert not [b for b in bs if b["siddet"] in ("uyari", "dikkat")]
+    https = next(b for b in bs if b["baslik"].startswith("Bağlantı şifreli"))
+    assert https["siddet"] == "bilgi" and "göstermez" in https["aciklama"]
+    assert [b["siddet"] for b in bs] == sorted((b["siddet"] for b in bs), key=detail.SEVERITIES.index)
+
+
+def test_address_parts_decodes_and_lists_parameters():
+    a = detail.address_parts(parse_url("http://sub.example.co.uk:8080/a%20b/c?x=1&y=2"))
+    assert a["kayitli_alan_adi"] == "example.co.uk" and a["alt_alan_adi"] == "sub" and a["ust_duzey_alan_adi"] == "co.uk"
+    assert a["kapi"] == 8080 and a["yol_cozulmus"] == "/a b/c" and a["yol_bolumleri"] == ["a%20b", "c"]
+    assert a["sorgu_parametreleri"] == [{"ad": "x", "deger": "1"}, {"ad": "y", "deger": "2"}]
+
+
+def test_score_story_explains_cascade_and_thresholds():
+    s = detail.score_story("cascade", 0.99, None, 0.99, 0.5, 0.9, (0.04, 0.94))
+    assert s["dil_modeli"] is None and "çağrılmadı" in s["yontem"] and "9,0 puan üstünde" in s["esige_uzaklik"]
+    s = detail.score_story("ensemble", 0.9, 0.1, 0.5, 0.46, 0.82, None)
+    assert s["uyusmazlik"] and s["sonuc"] == 50.0 and "Orta risk eşiğinin 4,0 puan üstünde" in s["esige_uzaklik"]
+    assert "altında" in detail.score_story("features", 0.1, None, 0.1, 0.5, 0.9, None)["esige_uzaklik"]

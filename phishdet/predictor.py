@@ -9,7 +9,7 @@ import joblib
 import numpy as np
 
 from .config import MODELS
-from .features import FEATURE_LABELS, FEATURE_NAMES, feature_vector
+from .features import FEATURE_LABELS, FEATURE_NAMES, extract_features
 from .models import selected_feature_names
 from .urls import is_shortener, parse_url
 
@@ -48,21 +48,29 @@ class Explainer:
             sv = sv[..., 1]
         return sv[0]
 
-    def top(self, x_raw: np.ndarray, k: int = 3) -> list[dict]:
+    @staticmethod
+    def _shown(n: str, v: float) -> str:
+        if n in _BINARY:
+            return "Evet" if v >= 0.5 else "Hayır"
+        return f"{v:.2f}" if abs(v - round(v)) > 1e-9 else str(int(round(v)))
+
+    def ranked(self, x_raw: np.ndarray) -> list[dict]:
+        """Modelin kullandığı tüm özellikler, katkının büyüklüğüne göre sıralı."""
         c = self.contributions(x_raw)
         raw = dict(zip(FEATURE_NAMES, x_raw))
-        out = []
-        for i in np.argsort(-np.abs(c))[:k]:
-            n = self.names[i]
-            v = raw[n]
-            if n in _BINARY:
-                shown = "Evet" if v >= 0.5 else "Hayır"
-            else:
-                shown = f"{v:.2f}" if abs(v - round(v)) > 1e-9 else str(int(round(v)))
-            out.append({"ozellik": n, "aciklama": FEATURE_LABELS[n], "deger": shown,
-                        "katki": round(float(c[i]), 4),
-                        "yon": "riski artırıyor" if c[i] > 0 else "riski azaltıyor"})
-        return out
+        return [{"ozellik": self.names[i], "aciklama": FEATURE_LABELS[self.names[i]],
+                 "deger": self._shown(self.names[i], raw[self.names[i]]), "katki": round(float(c[i]), 4),
+                 "yon": "riski artırıyor" if c[i] > 0 else "riski azaltıyor" if c[i] < 0 else "etkisiz"}
+                for i in np.argsort(-np.abs(c))]
+
+    def top(self, x_raw: np.ndarray, k: int = 3) -> list[dict]:
+        return self.ranked(x_raw)[:k]
+
+    def unused(self, x_raw: np.ndarray) -> list[dict]:
+        """Özellik seçiminde elenen (modelin kullanmadığı) özellikler."""
+        raw = dict(zip(FEATURE_NAMES, x_raw))
+        return [{"ozellik": n, "aciklama": FEATURE_LABELS[n], "deger": self._shown(n, raw[n])}
+                for n in FEATURE_NAMES if n not in self.names]
 
 
 class Predictor:
@@ -86,23 +94,33 @@ class Predictor:
     def _llm_score(self, url: str) -> float:
         return float(self.llm_clf.predict_proba(self.llm.embed([url]))[0, 1])
 
-    def score(self, url: str, x: np.ndarray) -> tuple[float, bool]:
-        """(puan, LLM kullanıldı mı) döndürür."""
+    def score_parts(self, url: str, x: np.ndarray) -> tuple[float, float, float | None]:
+        """(sonuç puanı, özellik modeli puanı, dil modeli puanı veya None) döndürür."""
+        f = float(self.pipe.predict_proba(x.reshape(1, -1))[0, 1])
         if self.system == "llm":
-            return self._llm_score(url), True
-        s = float(self.pipe.predict_proba(x.reshape(1, -1))[0, 1])
-        if self.system == "cascade" and self.lo < s < self.hi:
-            return self.lo + (self.hi - self.lo) * self._llm_score(url), True
+            l = self._llm_score(url)
+            return l, f, l
+        if self.system == "cascade" and self.lo < f < self.hi:
+            l = self._llm_score(url)
+            return self.lo + (self.hi - self.lo) * l, f, l
         if self.system == "ensemble":
             from .evaluate import ensemble_score
-            return float(ensemble_score(s, self._llm_score(url))), True
-        return s, False
+            l = self._llm_score(url)
+            return float(ensemble_score(f, l)), f, l
+        return f, f, None
 
-    def predict(self, url: str, explain: bool = True) -> dict:
+    def score(self, url: str, x: np.ndarray) -> tuple[float, bool]:
+        """(puan, LLM kullanıldı mı) döndürür."""
+        s, _, l = self.score_parts(url, x)
+        return s, l is not None
+
+    def predict(self, url: str, explain: bool = True, detail: bool = False) -> dict:
         t0 = time.perf_counter()
         parts = parse_url(url)  # geçersizse ValueError
-        x = feature_vector(parts)
-        s, used_llm = self.score(parts.url, x)
+        feats = extract_features(parts)
+        x = np.fromiter((feats[n] for n in FEATURE_NAMES), dtype=np.float64, count=len(FEATURE_NAMES))
+        s, f_score, l_score = self.score_parts(parts.url, x)
+        used_llm = l_score is not None
         level = "yuksek" if s > self.t_high else "orta" if s > self.t_med else "dusuk"
         notes = []
         if is_shortener(parts):
@@ -115,5 +133,12 @@ class Predictor:
                "parcalar": {"sema": parts.scheme, "alt_alan_adi": parts.subdomain,
                             "kayitli_alan_adi": parts.registered_domain or parts.host,
                             "kapi": parts.port, "yol": parts.path, "sorgu": parts.query, "ip": parts.is_ip}}
+        if detail:
+            from . import detail as d
+            band = (self.lo, self.hi) if self.system == "cascade" else None
+            res["ayrinti"] = {"adres": d.address_parts(parts), "bulgular": d.findings(parts, feats),
+                              "puan": d.score_story(self.system, f_score, l_score, s, self.t_med, self.t_high, band),
+                              "ozellikler": self.explainer.ranked(x), "kullanilmayan_ozellikler": self.explainer.unused(x),
+                              "oneriler": d.ADVICE[level]}
         res["gecikme_ms"] = round(1000 * (time.perf_counter() - t0), 2)
         return res

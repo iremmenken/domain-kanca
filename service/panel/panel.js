@@ -123,6 +123,92 @@ function renderScale(score) {
   $("l-high").textContent = "Yüksek, " + tr(high, 0) + " üstü";
   $("r-pin").style.left = Math.max(0.6, Math.min(99.4, score)) + "%";
 }
+// --- ayrıntılı inceleme ---
+const SEV = { uyari: "Uyarı", dikkat: "Dikkat", bilgi: "Bilgi", olumlu: "Olumlu" };
+let lastReport = null;
+function contribBar(katki, max) {
+  const up = katki > 0;
+  const bar = el("i");
+  bar.style.width = (100 * Math.abs(katki)) / max + "%";
+  const neg = el("span", { className: "neg" });
+  const pos = el("span", { className: "pos" });
+  if (katki !== 0) (up ? pos : neg).append(bar);
+  return el("span", { className: "contrib" }, neg, pos);
+}
+function renderDetail(r) {
+  const a = r.ayrinti;
+  ["d-findings-wrap", "d-advice-wrap", "d-score-wrap", "d-all-wrap", "d-address-wrap", "d-download"].forEach((id) => ($(id).hidden = !a));
+  $("r-gap").textContent = a ? a.puan.esige_uzaklik : "";
+  lastReport = a ? r : null;
+  if (!a) return;
+
+  $("d-findings").replaceChildren(
+    ...a.bulgular.map((b) => {
+      const li = el("li", {}, el("span", { className: "sev", textContent: SEV[b.siddet] }), el("div", {}, el("strong", { textContent: b.baslik }), el("p", { textContent: b.aciklama })));
+      li.dataset.sev = b.siddet;
+      return li;
+    })
+  );
+  $("d-advice").replaceChildren(...a.oneriler.map((t) => el("li", { textContent: t })));
+
+  const p = a.puan;
+  const row = (name, value, note, final) => {
+    const fill = el("i");
+    const track = el("div", { className: "m-track" }, fill, el("span", { className: "m-tick" }), el("span", { className: "m-tick" }));
+    if (value === null) track.classList.add("off");
+    else fill.style.width = Math.max(0.8, value) + "%";
+    track.children[1].style.left = p.esik_orta + "%";
+    track.children[2].style.left = p.esik_yuksek + "%";
+    const r2 = el("div", { className: "m-row" + (final ? " final" : "") }, el("span", { className: "m-name", textContent: name }), track, el("span", { className: "m-val", textContent: value === null ? note : tr(value, 1) }));
+    if (value !== null) r2.dataset.level = value > p.esik_yuksek ? "yuksek" : value > p.esik_orta ? "orta" : "dusuk";
+    return r2;
+  };
+  $("d-score").replaceChildren(
+    row("Özellik modeli", p.ozellik_modeli),
+    row("Dil modeli", p.dil_modeli, "çağrılmadı"),
+    row("Sonuç", p.sonuc, "", true)
+  );
+  $("d-method").textContent =
+    p.yontem + " Çizgiler orta (" + tr(p.esik_orta, 1) + ") ve yüksek (" + tr(p.esik_yuksek, 1) + ") risk eşikleridir." +
+    (p.uyusmazlik ? " İki model bu adreste birbirinden çok farklı puan verdi; sonucu temkinli yorumlayın." : "");
+
+  const max = Math.max(...a.ozellikler.map((f) => Math.abs(f.katki)), 1e-9);
+  $("d-all-summary").textContent = "Tüm özellikleri göster (" + (a.ozellikler.length + a.kullanilmayan_ozellikler.length) + ")";
+  $("d-all").tBodies[0].replaceChildren(
+    ...a.ozellikler.map((f) =>
+      el("tr", {}, el("td", { textContent: f.aciklama }), el("td", { className: "val", textContent: f.deger }), numTd((f.katki > 0 ? "+" : f.katki < 0 ? "−" : "") + tr(Math.abs(f.katki), 3)), el("td", { className: "barcol" }, contribBar(f.katki, max)))
+    ),
+    ...a.kullanilmayan_ozellikler.map((f) =>
+      el("tr", { className: "unused" }, el("td", { textContent: f.aciklama }), el("td", { className: "val", textContent: f.deger }), numTd("–"), el("td", { className: "barcol", textContent: "model bu özelliği kullanmıyor" }))
+    )
+  );
+
+  const d = a.adres;
+  const item = (k, v, mono = true) => (v === null || v === undefined || v === "" ? [] : [el("div", {}, el("dt", { textContent: k }), el("dd", { className: mono ? "mono" : "", textContent: v }))]);
+  $("d-address").replaceChildren(
+    ...item("İncelenen adres", d.temizlenmis_adres),
+    ...item("Uzunluk", d.uzunluk + " karakter", false),
+    ...item("Şema", d.sema),
+    ...item(d.ip ? "IP adresi" : "Kayıtlı alan adı", d.kayitli_alan_adi),
+    ...item("Alt alan adı", d.alt_alan_adi),
+    ...item("Üst düzey alan adı", d.ust_duzey_alan_adi ? "." + d.ust_duzey_alan_adi : null),
+    ...item("Ana bilgisayarın çözülmüş hali", d.ana_bilgisayar_cozulmus),
+    ...item("Kapı", d.kapi),
+    ...item("Yol", d.yol === "/" ? null : d.yol),
+    ...item("Yolun çözülmüş hali", d.yol_cozulmus),
+    ...item("Sorgu parametreleri", d.sorgu_parametreleri.map((q) => q.ad + " = " + q.deger).join("\n"))
+  );
+}
+$("d-download").addEventListener("click", () => {
+  if (!lastReport) return;
+  const blob = new Blob([JSON.stringify({ olusturma: new Date().toISOString(), ...lastReport }, null, 2)], { type: "application/json" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: "oltalama-raporu.json" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
 function renderResult(r) {
   const box = $("check-result");
   box.hidden = false;
@@ -136,20 +222,16 @@ function renderResult(r) {
   $("r-features").replaceChildren(
     ...r.en_etkili_ozellikler.map((f) => {
       const up = f.katki > 0;
-      const bar = el("i");
-      bar.style.width = (100 * Math.abs(f.katki)) / max + "%";
-      const neg = el("span", { className: "neg" });
-      const pos = el("span", { className: "pos" });
-      (up ? pos : neg).append(bar);
       return el(
         "li",
         {},
         el("span", { className: "name" }, f.aciklama, el("span", { className: "value", textContent: f.deger })),
-        el("span", { className: "contrib" }, neg, pos),
+        contribBar(f.katki, max),
         el("span", { className: "amount", textContent: f.yon + ", katkı " + (up ? "+" : "−") + tr(Math.abs(f.katki), 2) })
       );
     })
   );
+  renderDetail(r);
   $("r-meta").textContent =
     SYS[r.sistem] + " ile puanlandı" + (r.llm_kullanildi ? ", dil modeli kullanıldı" : ", dil modeline gerek kalmadı") + ". Süre " + tr(r.gecikme_ms, 1) + " ms.";
 }
@@ -168,7 +250,7 @@ $("check-form").addEventListener("submit", async (ev) => {
   setError("check-error");
   busy(ev.target, true);
   try {
-    const r = await api("/v1/predict", { url, aciklama: true });
+    const r = await api("/v1/predict", { url, aciklama: true, ayrinti: true });
     renderResult(r);
     checks.unshift({ url, ...r });
     if (checks.length > 50) checks.pop();
