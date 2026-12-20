@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oltalama URL Tespiti</title>
+  <link rel="icon" type="image/svg+xml" href="/panel/ikon.svg">
   <link rel="stylesheet" href="/panel/panel.css">
   <link rel="stylesheet" href="/panel/kontrol.css">
   <script src="/panel/kontrol.js"></script>
@@ -58,6 +59,11 @@
           <button type="button" class="link" data-example="https://bit.ly/3xYz12">kısaltılmış bağlantı</button>
         </p>
       </form>
+      <div id="k-intro" class="intro">
+        <div><h3>Sayfa açılmaz</h3><p>Yalnızca adresin metni incelenir; bağlantıya hiçbir istek gönderilmez.</p></div>
+        <div><h3>Adres kaydedilmez</h3><p>Denetlenen adresler sunucuda diske veya kayıtlara yazılmaz, üçüncü taraflara gönderilmez.</p></div>
+        <div><h3>Nedeni gösterilir</h3><p>Puanla birlikte adreste saptanan işaretler ve kararı etkileyen özellikler açıklanır.</p></div>
+      </div>
       <p id="check-error" class="error" hidden></p>
 
       <article id="check-result" class="result" hidden aria-live="polite">
@@ -128,12 +134,14 @@
 
         <div class="result-foot">
           <p id="r-meta" class="caption"></p>
-          <button type="button" id="d-download" class="ghost" hidden>Raporu indir (JSON)</button>
+          <span class="row"><button type="button" id="k-print" class="ghost">Yazdır veya PDF olarak kaydet</button>
+          <button type="button" id="d-download" class="ghost" hidden>Raporu indir (JSON)</button></span>
         </div>
       </article>
 
       <div id="history-wrap" hidden>
         <h3 class="section">Bu oturumda denetlenenler</h3>
+        <div id="h-overview" class="overview"></div>
         <p class="caption" id="h-note"></p>
         <div class="row wrap tools">
           <label class="sr" for="h-search">Geçmişte ara</label>
@@ -155,7 +163,9 @@
       <form id="batch-form">
         <label for="batch-urls" id="batch-label">Her satıra bir adres (en fazla 200)</label>
         <textarea id="batch-urls" rows="8" spellcheck="false" placeholder="https://ornek.com/&#10;http://baska-ornek.net/giris"></textarea>
-        <div class="row end"><button type="submit" class="primary">Listeyi denetle</button></div>
+        <p class="caption">Bir e-posta veya ileti metnini olduğu gibi yapıştırıp içindeki adresleri ayıklayabilir, ya da bir metin dosyası yükleyebilirsiniz. Dosya tarayıcıda okunur.</p>
+        <div class="row end"><button type="button" id="b-extract" class="plain">Metinden adresleri ayıkla</button><button type="button" id="b-file-btn" class="plain">Dosyadan yükle</button>
+          <input type="file" id="b-file" accept=".txt,.csv,.eml,text/plain" hidden><button type="submit" class="primary">Listeyi denetle</button></div>
       </form>
       <p id="batch-error" class="error" hidden></p>
       <div id="batch-summary" class="stats" hidden></div>
@@ -343,6 +353,7 @@
     <ul id="k-list" role="listbox"></ul>
     <p class="palette-foot"><kbd>↑</kbd><kbd>↓</kbd> seç <kbd>Enter</kbd> çalıştır <kbd>Esc</kbd> kapat <kbd>/</kbd> adres kutusu <kbd>,</kbd> kontrol merkezi <kbd>1</kbd>–<kbd>7</kbd> sekmeler</p>
   </dialog>
+  <button type="button" id="k-sunum-exit" class="chip-btn strong sunum-exit" hidden>Sunum modundan çık</button>
   <div id="k-toasts" class="toasts" aria-live="polite"></div>
   <div id="a-tip" class="tip" hidden></div>
   <script src="/panel/analiz.js"></script>
