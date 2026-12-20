@@ -158,7 +158,7 @@
     <section id="tab-toplu" class="tab" hidden>
       <header class="page-head">
         <h2>Toplu denetim</h2>
-        <p>Bir adres listesini tek seferde puanlayın. Sonuçlar en riskli adres en üstte olacak biçimde sıralanır.</p>
+        <p>Bir adres listesini tek seferde puanlayın. Sonuçlar en riskli adres en üstte olacak biçimde sıralanır; bir satıra tıklayınca o adresin bulguları, iki modelin puanı ve puanı en çok etkileyen özellikler açılır.</p>
       </header>
       <form id="batch-form">
         <label for="batch-urls" id="batch-label">Her satıra bir adres (en fazla 200)</label>
@@ -169,15 +169,20 @@
       </form>
       <p id="batch-error" class="error" hidden></p>
       <div id="batch-summary" class="stats" hidden></div>
+      <div id="b-insight" hidden></div>
       <div id="batch-tools" class="row wrap tools" hidden>
         <label class="inline" for="batch-filter">Göster</label>
         <select id="batch-filter">
           <option value="">Tümü</option><option value="yuksek">Yüksek risk</option><option value="orta">Orta risk</option>
           <option value="belirsiz">Belirsiz</option><option value="dusuk">Düşük risk</option><option value="gecersiz">Geçersiz adres</option>
         </select>
+        <label class="sr" for="b-search">Sonuçlarda ara</label>
+        <input id="b-search" type="text" placeholder="Adres veya alan adı ara" autocomplete="off" spellcheck="false">
+        <button type="button" id="b-toggle-all" class="plain">Tüm ayrıntıları aç</button>
         <button type="button" id="batch-csv" class="ghost">Sonuçları indir (CSV)</button>
       </div>
-      <div class="table-wrap" id="batch-wrap" hidden><table id="batch-table"><thead><tr><th>Adres</th><th>Gerçek alan adı</th><th>Başlıca neden</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
+      <p id="b-count" class="caption" hidden></p>
+      <div class="table-wrap" id="batch-wrap" hidden><table id="batch-table"><thead><tr><th><span class="sr">Ayrıntı</span></th><th>Adres</th><th>Gerçek alan adı</th><th>Başlıca neden</th><th>Bulgular</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
       <p id="batch-empty" class="caption" hidden>Bu düzeyde adres yok.</p>
     </section>
 

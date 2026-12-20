@@ -208,9 +208,10 @@
     }
 
     // ---------- toplu denetim: düzeyler ve özet seçili eşiklere göre ----------
-    const baseBatch = renderBatch;
+    // ---------- toplu denetim: ayrıntılı tablo ----------
     let bRaw = null, bView = null;
-    const SORT_KEYS = ["url", "kayitli_alan_adi", null, "risk_puani", ""];      // "" : varsayılan sıra (düzeye göre)
+    const bOpen = new Set();
+    const SORT_KEYS = [null, "url", "kayitli_alan_adi", null, "bulgu", "risk_puani", ""];      // "" : varsayılan sıra (düzeye göre)
     const bSort = { key: "", dir: 1 };
     const batchHeads = [...$("batch-table").tHead.rows[0].cells];
     batchHeads.forEach((th, i) => {
@@ -218,27 +219,186 @@
       const b = el("button", { type: "button", className: "sort", textContent: th.textContent, title: "Bu sütuna göre sırala" });
       th.replaceChildren(b);
       b.addEventListener("click", () => {
-        bSort.dir = bSort.key === SORT_KEYS[i] ? -bSort.dir : SORT_KEYS[i] === "risk_puani" ? -1 : 1;
+        bSort.dir = bSort.key === SORT_KEYS[i] ? -bSort.dir : SORT_KEYS[i] === "risk_puani" || SORT_KEYS[i] === "bulgu" ? -1 : 1;
         bSort.key = SORT_KEYS[i];
         if (bRaw) renderBatch();
       });
     });
+    const meter = (name, value, t, note, final) => {
+      const none = value === null || value === undefined;
+      const fill = el("i"), a = el("span", { className: "m-tick" }), b = el("span", { className: "m-tick" });
+      const track = el("div", { className: "m-track" + (none ? " off" : "") }, fill, a, b);
+      if (!none) fill.style.width = Math.max(0.8, value) + "%";
+      a.style.left = t.orta + "%";
+      b.style.left = t.yuksek + "%";
+      const r = el("div", { className: "m-row" + (final ? " final" : "") }, el("span", { className: "m-name", textContent: name }), track, el("span", { className: "m-val", textContent: none ? note : tr(value, 1) }));
+      if (!none) r.dataset.level = value > t.yuksek ? "yuksek" : value > t.orta ? "orta" : "dusuk";
+      return r;
+    };
+    const gapText = (v, t) =>
+      v > t.yuksek ? "Yüksek risk eşiğinin " + tr(v - t.yuksek, 1) + " puan üstünde."
+        : v > t.orta ? "Orta risk eşiğinin " + tr(v - t.orta, 1) + " puan üstünde, yüksek risk eşiğinin " + tr(t.yuksek - v, 1) + " puan altında."
+          : "Orta risk eşiğinin " + tr(t.orta - v, 1) + " puan altında.";
+    const chip = (text, sev) => {
+      const c = el("span", { className: "b-chip", textContent: text });
+      if (sev) c.dataset.sev = sev;
+      return c;
+    };
+    const bReason = (s) =>
+      s.neden || (s.duzey === "belirsiz" ? "Kısaltılmış bağlantı: hedef bilinmiyor"
+        : s.duzey !== "dusuk" && s.model_nedeni ? "Bilinen bir işaret yok. Puanı en çok yükselten: " + s.model_nedeni
+          : "Bilinen bir risk işareti yok");
+    const bDetail = (s) => {
+      const t = thr(), p = s.puan || {}, finds = s.bulgular || [], feats = s.ozellikler || [];
+      const left = el("div", {}, el("h4", { textContent: "Adreste saptananlar" }),
+        finds.length
+          ? el("ul", { className: "findings" }, ...finds.map((b) => {
+            const li = el("li", {}, el("span", { className: "sev", textContent: SEV[b.siddet] || b.siddet }), el("div", {}, el("strong", { textContent: b.baslik }), el("p", { textContent: b.aciklama })));
+            li.dataset.sev = b.siddet;
+            return li;
+          }))
+          : el("p", { className: "caption", textContent: "Adres metninde kayda değer bir şey saptanmadı." }));
+      const notes = [gapText(s.risk_puani, t) + (t.ozel ? " (kendi eşiklerinize göre)" : "")];
+      if (p.uyusmazlik) notes.push("İki model bu adreste birbirinden çok farklı puan verdi; sonucu temkinli yorumlayın.");
+      if (!s.neden && s.duzey !== "dusuk" && s.duzey !== "belirsiz") notes.push("Bu adreste bilinen bir risk kalıbı yok; düzey yalnızca model puanından geliyor. Böyle sonuçlar yanlış alarm olabilir.");
+      for (const n of s.notlar || []) notes.push(n);
+      const right = el("div", {}, el("h4", { textContent: "Puan nasıl oluştu" }),
+        el("div", { className: "b-meters" }, meter("Özellik modeli", p.ozellik_modeli, t), meter("Dil modeli", p.dil_modeli, t, "çağrılmadı"), meter("Sonuç", s.risk_puani, t, "", true)),
+        ...notes.map((n) => el("p", { className: "caption", textContent: n })),
+        ...(feats.length ? [el("h4", { textContent: "Özellik modelini en çok etkileyenler" }),
+          el("table", { className: "b-feats" }, el("tbody", {}, ...feats.map((f) => {
+            const row = el("tr", {}, el("td", { textContent: f.aciklama }), el("td", { className: "val", textContent: f.deger }),
+              el("td", { className: "num", textContent: (f.katki > 0 ? "+" : f.katki < 0 ? "−" : "") + tr(Math.abs(f.katki), 3) }), el("td", { className: "dir", textContent: f.yon }));
+            row.dataset.dir = f.katki > 0 ? "up" : f.katki < 0 ? "down" : "";
+            return row;
+          })))] : []));
+      const act = (text, fn) => {
+        const b = el("button", { type: "button", className: "plain", textContent: text });
+        b.addEventListener("click", fn);
+        return b;
+      };
+      const pr = s.parcalar || {};
+      const facts = [["Gerçek alan adı", s.kayitli_alan_adi], ["Alt alan adı", pr.alt_alan_adi || "yok"], ["Şema", pr.sema], ["Yol", pr.yol && pr.yol !== "/" ? pr.yol : "yok"], ["Sorgu", pr.sorgu || "yok"], ["İşlem süresi", s.gecikme_ms != null ? tr(s.gecikme_ms, 0) + " ms" : "–"]];
+      const actions = el("div", { className: "b-actions" },
+        el("dl", { className: "b-parts" }, ...facts.map(([k, v]) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v == null || v === "" ? "–" : v })))),
+        el("div", { className: "row wrap" },
+          act("Tam incelemeyi aç", () => {
+            $("url").value = s.url;
+            go("denetim");
+            $("check-form").requestSubmit();
+          }),
+          act("Dayanıklılığını dene", () => {
+            $("tr-url").value = s.url;
+            go("dayaniklilik");
+          }),
+          act("Adresi kopyala", () => navigator.clipboard.writeText(s.url).then(() => toast("Adres panoya kopyalandı"), () => toast("Panoya yazılamadı; tarayıcı izin vermedi")))));
+      const td = el("td", {}, el("div", { className: "b-detail-in" }, left, right), actions);
+      td.colSpan = 7;
+      return el("tr", { className: "b-detail" }, td);
+    };
+    const bRow = (s) => {
+      if (!s.gecerli)
+        return [el("tr", { className: "b-invalid" }, el("td"), el("td", { className: "url", textContent: s.url }), el("td", { textContent: "–" }), el("td", { textContent: "Adres http veya https ile başlayan geçerli bir adres değil" }), el("td", { textContent: "–" }), el("td", { className: "num", textContent: "–" }), el("td", { textContent: "Geçersiz adres" }))];
+      const open = bOpen.has(s.url);
+      const btn = el("button", { type: "button", className: "b-exp", title: open ? "Ayrıntıyı kapat" : "Ayrıntıyı aç" });
+      btn.setAttribute("aria-expanded", String(open));
+      btn.setAttribute("aria-label", "Ayrıntı: " + s.url);
+      const chips = [];
+      if (s.uyari) chips.push(chip(s.uyari + " uyarı", "uyari"));
+      if (s.dikkat) chips.push(chip(s.dikkat + " dikkat", "dikkat"));
+      if (s.kural_korumasi) chips.push(chip("kural koruması", "kural"));
+      if (s.puan && s.puan.uyusmazlik) chips.push(chip("modeller ayrışıyor", "ayri"));
+      const fill = el("i");
+      fill.style.width = Math.max(2, s.risk_puani) + "%";
+      const row = el("tr", { className: "b-row" + (open ? " open" : "") }, el("td", { className: "b-expcell" }, btn), el("td", { className: "url", textContent: s.url }), el("td", { className: "url dom", textContent: s.kayitli_alan_adi || "" }),
+        el("td", { className: "b-reason", textContent: bReason(s) }), el("td", { className: "b-chips" }, ...(chips.length ? chips : ["–"])),
+        el("td", { className: "num b-score" }, el("span", { textContent: tr(s.risk_puani, 1) }), el("div", { className: "b-mini" }, fill)), levelCell(s.duzey, s.duzey_etiketi));
+      row.dataset.level = s.duzey;
+      row.addEventListener("click", (ev) => {
+        if (ev.target.closest("button, a") && !ev.target.closest(".b-exp")) return;
+        if (String(getSelection()) && !ev.target.closest(".b-exp")) return;         // metin seçerken açılıp kapanmasın
+        bOpen.has(s.url) ? bOpen.delete(s.url) : bOpen.add(s.url);
+        renderBatch();
+      });
+      return open ? [row, bDetail(s)] : [row];
+    };
+    const bInsight = (rows) => {
+      const ok = rows.filter((s) => s.gecerli);
+      const box = $("b-insight");
+      box.hidden = !ok.length;
+      if (!ok.length) return;
+      const count = (lv) => ok.filter((s) => s.duzey === lv).length;
+      const bar = el("div", { className: "ov-bar", role: "img" });
+      const parts = [];
+      for (const lv of ["yuksek", "orta", "belirsiz", "dusuk"]) {
+        const n = count(lv);
+        if (!n) continue;
+        const seg = el("span", { title: LBL[lv] + ": " + n });
+        seg.dataset.level = lv;
+        seg.style.flex = n + " 1 0";
+        bar.append(seg);
+        parts.push(LBL[lv].toLocaleLowerCase("tr") + " " + n + " (" + pct(n / ok.length, 0) + ")");
+      }
+      bar.setAttribute("aria-label", "Düzey dağılımı: " + parts.join(", "));
+      const top = ok.reduce((a, b) => (b.risk_puani > a.risk_puani ? b : a));
+      const risky = count("yuksek") + count("orta");
+      const doms = new Set(ok.map((s) => s.kayitli_alan_adi));
+      const ms = ok.reduce((a, s) => a + (s.gecikme_ms || 0), 0);
+      const fact = (k, v, sub) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }), ...(sub ? [el("small", { textContent: sub })] : []));
+      box.replaceChildren(
+        bar,
+        el("p", { className: "ov-text", textContent: ok.length + " geçerli adresin " + risky + " tanesi orta risk veya üstünde. Dağılım: " + parts.join(", ") + "." }),
+        el("dl", { className: "b-facts" },
+          fact("Ortalama puan", tr(ok.reduce((a, s) => a + s.risk_puani, 0) / ok.length, 1)),
+          fact("En yüksek puan", tr(top.risk_puani, 1), top.kayitli_alan_adi),
+          fact("Farklı alan adı", doms.size, doms.size < ok.length ? "bazı adresler aynı siteye gidiyor" : ""),
+          fact("Uyarı taşıyan adres", ok.filter((s) => s.uyari).length),
+          fact("Modellerin ayrıştığı adres", ok.filter((s) => s.puan && s.puan.uyusmazlik).length),
+          fact("Kural korumasıyla yükselen", ok.filter((s) => s.kural_korumasi).length),
+          fact("Toplam işlem süresi", ms >= 1000 ? tr(ms / 1000, 1) + " sn" : tr(ms, 0) + " ms", "adres başına " + tr(ms / ok.length, 0) + " ms")));
+    };
     window.renderBatch = () => {
-      if (batchRows !== bView) bRaw = batchRows;
+      if (batchRows !== bView) {                 // yeni liste geldi
+        bRaw = batchRows;
+        bOpen.clear();
+        $("b-search").value = "";
+      }
       const order = { yuksek: 0, orta: 1, belirsiz: 2, dusuk: 3 };
       const byLevel = (a, b) => (a.gecerli ? order[a.duzey] : 4) - (b.gecerli ? order[b.duzey] : 4) || (b.risk_puani || 0) - (a.risk_puani || 0);
+      const val = (s, k) => (k === "bulgu" ? (s.gecerli ? 100 * (s.uyari || 0) + (s.dikkat || 0) : -1) : s[k]);
       const byKey = (a, b) => {
-        const x = a[bSort.key], y = b[bSort.key];
+        const x = val(a, bSort.key), y = val(b, bSort.key);
         return (typeof x === "number" || typeof y === "number" ? (x ?? -1) - (y ?? -1) : String(x ?? "").localeCompare(String(y ?? ""), "tr")) * bSort.dir || byLevel(a, b);
       };
       bView = bRaw.map(view).sort(bSort.key ? byKey : byLevel);
       batchHeads.forEach((th, i) => th.setAttribute("aria-sort", SORT_KEYS[i] && SORT_KEYS[i] === bSort.key ? (bSort.dir > 0 ? "ascending" : "descending") : "none"));
       batchRows = bView;
-      const stat = (k, n) => el("div", { className: "stat" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: n }));
+      const stat = (k, n, lv) => {
+        const d = el("div", { className: "stat" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: n }));
+        if (lv) d.dataset.level = lv;
+        return d;
+      };
       const count = (lv) => bView.filter((s) => s.gecerli && s.duzey === lv).length;
-      $("batch-summary").replaceChildren(stat("Toplam", bView.length), stat("Yüksek risk", count("yuksek")), stat("Orta risk", count("orta")), stat("Belirsiz", count("belirsiz")), stat("Düşük risk", count("dusuk")), stat("Geçersiz", bView.filter((s) => !s.gecerli).length));
-      baseBatch();
+      $("batch-summary").replaceChildren(stat("Toplam", bView.length), stat("Yüksek risk", count("yuksek"), "yuksek"), stat("Orta risk", count("orta"), "orta"), stat("Belirsiz", count("belirsiz"), "belirsiz"), stat("Düşük risk", count("dusuk"), "dusuk"), stat("Geçersiz", bView.filter((s) => !s.gecerli).length));
+      bInsight(bView);
+      const want = $("batch-filter").value, q = $("b-search").value.trim().toLocaleLowerCase("tr");
+      const rows = bView.filter((s) => (!want || (s.gecerli ? s.duzey === want : want === "gecersiz")) && (!q || s.url.toLocaleLowerCase("tr").includes(q) || (s.kayitli_alan_adi || "").includes(q)));
+      $("batch-empty").hidden = rows.length > 0;
+      $("batch-empty").textContent = q ? "Aramayla eşleşen adres yok." : "Bu düzeyde adres yok.";
+      $("batch-wrap").hidden = rows.length === 0;
+      $("b-count").hidden = rows.length === bView.length;
+      $("b-count").textContent = bView.length + " adresten " + rows.length + " tanesi gösteriliyor.";
+      const openable = rows.filter((s) => s.gecerli);
+      $("b-toggle-all").textContent = openable.length && openable.every((s) => bOpen.has(s.url)) ? "Tüm ayrıntıları kapat" : "Tüm ayrıntıları aç";
+      $("b-toggle-all").disabled = !openable.length;
+      $("b-toggle-all").onclick = () => {
+        const all = openable.every((s) => bOpen.has(s.url));
+        for (const s of openable) all ? bOpen.delete(s.url) : bOpen.add(s.url);
+        renderBatch();
+      };
+      $("batch-table").tBodies[0].replaceChildren(...rows.flatMap(bRow));
     };
+    $("b-search").addEventListener("input", () => bRaw && renderBatch());
 
     const refresh = () => {
       applyLook();

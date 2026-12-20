@@ -161,6 +161,59 @@ def guard_effect(sets, scores, pm, t_med, t_high):
     return out
 
 
+SOURCE_TR = {"phishtank": "PhishTank (oltalama)", "usom": "Siber Güvenlik Başkanlığı (oltalama)",
+             "tranco_tarama": "Tranco (meşru)", "tranco_tarama_tr": "Tranco, .tr siteleri (meşru)"}
+
+
+def by_source(version, sets, scores, pm, t_med, t_high):
+    """Test kümelerinde kaynağa göre sonuçlar: her kaynağın adreslerinin ne kadarı orta/yüksek risk sayılıyor."""
+    out = {}
+    for k in ("test", "temporal_test"):
+        df = load_split(version, k)
+        assert df["url"].tolist() == sets[k]["urls"]
+        src, s = df["source"].to_numpy(), scores[k][pm].astype(float)
+        out[k] = [{"kaynak": name, "ad": SOURCE_TR.get(name, name), "sinif": "oltalama" if sets[k]["y"][src == name][0] == 1 else "mesru",
+                   "n": int((src == name).sum()), "yuksek_risk_orani": float((s[src == name] > t_high).mean()),
+                   "orta_ustu_orani": float((s[src == name] > t_med).mean())} for name in sorted(set(src))]
+    return out
+
+
+def compare_with_previous(version, prev_version, sets, scores, pm, t_med, t_high, n_max=1500):
+    """Önceki model sürümü ile yenisini aynı test adreslerinde karşılaştırır (kaynak başına en çok n_max örnek).
+
+    Önceki modelin eğitim kümesi, alan adı bölmesi aynı kurala göre yapıldığı için bu test adreslerinin alan
+    adlarını içermez. Her model kendi eşikleriyle değerlendirilir.
+    """
+    from .llm import LocalLLM
+    from .predictor import Predictor
+    old = Predictor(MODELS / prev_version, llm=LocalLLM())
+    df = load_split(version, "test")
+    assert df["url"].tolist() == sets["test"]["urls"]
+    rng = np.random.default_rng(SEED)
+    src, new_s, y = df["source"].to_numpy(), scores["test"][pm].astype(float), sets["test"]["y"]
+    idx = np.concatenate([rng.permutation(np.flatnonzero(src == name))[:n_max] for name in sorted(set(src))])
+    urls = [sets["test"]["urls"][i] for i in idx]
+    f = old.pipe.predict_proba(feature_matrix(urls))[:, 1]
+    if old.system == "features":
+        old_s = f
+    else:
+        E = np.vstack([old.llm.embed(urls[i:i + 32]) for i in range(0, len(urls), 32)])
+        l = old.llm_clf.predict_proba(E)[:, 1]
+        old_s = l if old.system == "llm" else ensemble_score(f, l) if old.system == "ensemble" else np.where((f > old.lo) & (f < old.hi), old.lo + (old.hi - old.lo) * l, f)
+    rows = []
+    for name in sorted(set(src)):
+        m = src[idx] == name
+        rows.append({"kaynak": name, "ad": SOURCE_TR.get(name, name), "sinif": "oltalama" if y[idx][m][0] == 1 else "mesru", "n": int(m.sum()),
+                     "onceki": {"yuksek_risk_orani": float((old_s[m] > old.t_high).mean()), "orta_ustu_orani": float((old_s[m] > old.t_med).mean())},
+                     "yeni": {"yuksek_risk_orani": float((new_s[idx][m] > t_high).mean()), "orta_ustu_orani": float((new_s[idx][m] > t_med).mean())}})
+    pairs = {}
+    for label_, a, b in (("Türkiye alt kümesi", "usom", "tranco_tarama_tr"), ("Uluslararası alt küme", "phishtank", "tranco_tarama")):
+        m = np.isin(src[idx], (a, b))
+        if m.any() and len(set(y[idx][m])) == 2:
+            pairs[label_] = {"n": int(m.sum()), "onceki_pr_auc": float(average_precision_score(y[idx][m], old_s[m])), "yeni_pr_auc": float(average_precision_score(y[idx][m], new_s[idx][m]))}
+    return {"onceki_surum": prev_version, "onceki_sistem": old.system, "kaynaklar": rows, "alt_kumeler": pairs}
+
+
 def ablation_and_learning(version: str, meta: dict, sets: dict, log_=log):
     train = load_split(version, "train")
     urls, y, groups = train["url"].tolist(), train["label"].to_numpy(), train["registered_domain"].to_numpy()
@@ -203,7 +256,7 @@ def ablation_and_learning(version: str, meta: dict, sets: dict, log_=log):
     return abl, curve, Xs["test"]
 
 
-def main(model_version: str):
+def main(model_version: str, prev_version: str | None = None):
     res_dir = RESULTS / model_version
     blob = joblib.load(res_dir / "scores.joblib")
     sets, scores = blob["sets"], blob["scores"]
@@ -230,6 +283,8 @@ def main(model_version: str):
            "kalibrasyon": {m: calibration(y, scores["test"][m].astype(float)) for m in dict.fromkeys((pm, best_feat, "lr")) if m in scores["test"]},
            "dilimler": slices(y, s, t_high, X_test),
            "hatalar": error_examples(sets["test"]["urls"], y, s, t_high),
+           "kaynaga_gore": by_source(meta["veri_surumu"], sets, scores, pm, thr[pm]["orta"], t_high),
+           "surum_karsilastirma": compare_with_previous(meta["veri_surumu"], prev_version, sets, scores, pm, thr[pm]["orta"], t_high) if prev_version else None,
            "kural_korumasi": guard_effect(sets, scores, pm, thr[pm]["orta"], t_high),
            "model_uyumu": agreement(y, scores["test"][best_feat], scores["test"]["llm_emb_adv"], thr[best_feat]["yuksek"],
                                     thr["llm_emb_adv"]["yuksek"]) if has_llm else None,
@@ -243,4 +298,6 @@ def main(model_version: str):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("model_version")
-    main(ap.parse_args().model_version)
+    ap.add_argument("--onceki", help="Karşılaştırılacak önceki model sürümü")
+    a = ap.parse_args()
+    main(a.model_version, a.onceki)

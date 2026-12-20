@@ -196,7 +196,8 @@ class BatchRequest(BaseModel):
 
 @app.post("/v1/batch")
 def batch(req: BatchRequest, request: Request):
-    """Birden çok URL'yi tek istekte puanlar (açıklamasız). Geçersiz satırlar ayrıca işaretlenir."""
+    """Birden çok URL'yi tek istekte puanlar. Her satır için bulgular, iki modelin puanı ve en etkili
+    özellikler de döner. Geçersiz satırlar ayrıca işaretlenir."""
     urls = [u.strip() for u in req.urls if u.strip()]
     if len(urls) > BATCH_MAX:
         raise HTTPException(status_code=413, detail=f"Bir istekte en fazla {BATCH_MAX} adres gönderilebilir.")
@@ -207,11 +208,17 @@ def batch(req: BatchRequest, request: Request):
     out = []
     for u in urls:
         try:
-            r = p.predict(u[:MAX_URL_LENGTH], explain=False)
+            r = p.predict(u[:MAX_URL_LENGTH], explain=False, detail=True)
             usage.record(r)
+            a = r["ayrinti"]
+            up = next((f for f in a["ozellikler"] if f["katki"] > 0), None)
             out.append({"url": u, "gecerli": True, "risk_puani": r["risk_puani"], "duzey": r["duzey"],
                         "duzey_etiketi": r["duzey_etiketi"], "notlar": r["notlar"],
-                        "kayitli_alan_adi": r["parcalar"]["kayitli_alan_adi"], "neden": r["ozet"]["neden"], "kural_korumasi": r["kural_korumasi"], "kural_duzeyi": r["kural_duzeyi"]})
+                        "kayitli_alan_adi": r["parcalar"]["kayitli_alan_adi"], "neden": r["ozet"]["neden"], "kural_korumasi": r["kural_korumasi"], "kural_duzeyi": r["kural_duzeyi"],
+                        "uyari": r["ozet"]["uyari"], "dikkat": r["ozet"]["dikkat"], "bulgular": a["bulgular"], "puan": a["puan"],
+                        "ozellikler": a["ozellikler"][:6], "parcalar": r["parcalar"], "gecikme_ms": r["gecikme_ms"],
+                        # hiçbir bulgu yokken puanı en çok yükselten özellik: "neden bu puan" sorusu yanıtsız kalmasın
+                        "model_nedeni": f'{up["aciklama"]} ({up["deger"]})' if up else None})
         except ValueError:
             usage.record(None)
             out.append({"url": u, "gecerli": False})

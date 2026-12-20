@@ -294,16 +294,23 @@ function renderBatch() {
   $("batch-table").tBodies[0].replaceChildren(
     ...rows.map((s) =>
       s.gecerli
-        ? el("tr", {}, el("td", { className: "url", textContent: s.url }), el("td", { className: "url dom", textContent: s.kayitli_alan_adi || "" }), el("td", { textContent: s.neden || (s.notlar[0] ? "Kısaltılmış bağlantı" : "–") }), el("td", { className: "num", textContent: tr(s.risk_puani, 1) }), levelCell(s.duzey, s.duzey_etiketi))
-        : el("tr", {}, el("td", { className: "url", textContent: s.url }), el("td", { textContent: "–" }), el("td", { textContent: "Adres http veya https ile başlayan geçerli bir adres değil" }), el("td", { className: "num", textContent: "–" }), el("td", { textContent: "Geçersiz adres" }))
+        ? el("tr", {}, el("td"), el("td", { className: "url", textContent: s.url }), el("td", { className: "url dom", textContent: s.kayitli_alan_adi || "" }), el("td", { textContent: s.neden || (s.notlar[0] ? "Kısaltılmış bağlantı" : "–") }), el("td", { textContent: (s.uyari || 0) + " uyarı, " + (s.dikkat || 0) + " dikkat" }), el("td", { className: "num", textContent: tr(s.risk_puani, 1) }), levelCell(s.duzey, s.duzey_etiketi))
+        : el("tr", {}, el("td"), el("td", { className: "url", textContent: s.url }), el("td", { textContent: "–" }), el("td", { textContent: "Adres http veya https ile başlayan geçerli bir adres değil" }), el("td", { textContent: "–" }), el("td", { className: "num", textContent: "–" }), el("td", { textContent: "Geçersiz adres" }))
     )
   );
 }
-$("batch-filter").addEventListener("change", renderBatch);
+$("batch-filter").addEventListener("change", () => renderBatch());
 $("batch-csv").addEventListener("click", () => {
   const q = (v) => '"' + String(v ?? "").replaceAll('"', '""') + '"';
-  const lines = [["adres", "gercek_alan_adi", "baslica_neden", "risk_puani", "duzey"].join(";")];
-  for (const s of batchRows) lines.push([q(s.url), q(s.kayitli_alan_adi), q(s.neden), s.gecerli ? String(s.risk_puani).replace(".", ",") : "", q(s.gecerli ? s.duzey_etiketi : "Geçersiz adres")].join(";"));
+  const n = (v) => (typeof v === "number" ? String(v).replace(".", ",") : "");
+  const lines = [["adres", "gercek_alan_adi", "duzey", "risk_puani", "ozellik_modeli_puani", "dil_modeli_puani", "baslica_neden", "uyari_sayisi", "dikkat_sayisi", "bulgular", "puani_en_cok_yukselten_ozellik", "kural_korumasi", "notlar"].join(";")];
+  for (const s of batchRows)
+    lines.push(
+      s.gecerli
+        ? [q(s.url), q(s.kayitli_alan_adi), q(s.duzey_etiketi), n(s.risk_puani), n(s.puan && s.puan.ozellik_modeli), n(s.puan && s.puan.dil_modeli), q(s.neden), s.uyari ?? "", s.dikkat ?? "",
+            q((s.bulgular || []).filter((b) => b.siddet === "uyari" || b.siddet === "dikkat").map((b) => b.baslik).join(" | ")), q(s.model_nedeni), s.kural_korumasi ? "evet" : "hayır", q((s.notlar || []).join(" "))].join(";")
+        : [q(s.url), "", q("Geçersiz adres"), "", "", "", "", "", "", "", "", "", ""].join(";")
+    );
   download("toplu-denetim.csv", "\ufeff" + lines.join("\r\n"), "text/csv;charset=utf-8");
 });
 $("batch-form").addEventListener("submit", async (ev) => {

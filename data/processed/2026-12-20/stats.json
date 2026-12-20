@@ -1,0 +1,91 @@
+{
+  "surum": "2026-12-20",
+  "phishtank": {
+    "ham": 41563,
+    "gecersiz": 11,
+    "temiz": 41379,
+    "yinelenen": 173,
+    "alan_adi_siniri_sonrasi": 16150
+  },
+  "mesru": {
+    "ham": 44299,
+    "gecersiz": 0,
+    "temiz": 41073,
+    "yinelenen": 3226
+  },
+  "phishtank_ham_satir": 41563,
+  "zamansal_kesim_utc": "2026-11-28 23:32:33+00:00",
+  "zamansal_dilim_toplam": 5405,
+  "zamansal_dilim_gorulmemis_alan_adi": 5157,
+  "phishtank_https_orani": 0.9546952818612708,
+  "bolmeler": {
+    "train": {
+      "toplam": 59545,
+      "oltalama": 21436,
+      "mesru": 38109,
+      "alan_adi": 24508,
+      "kaynaklar": {
+        "tranco_tarama": 28649,
+        "usom": 11825,
+        "phishtank": 9611,
+        "tranco_tarama_tr": 9460
+      }
+    },
+    "val": {
+      "toplam": 8522,
+      "oltalama": 3111,
+      "mesru": 5411,
+      "alan_adi": 3514,
+      "kaynaklar": {
+        "tranco_tarama": 4108,
+        "usom": 1672,
+        "phishtank": 1439,
+        "tranco_tarama_tr": 1303
+      }
+    },
+    "test": {
+      "toplam": 17087,
+      "oltalama": 6078,
+      "mesru": 11009,
+      "alan_adi": 6986,
+      "kaynaklar": {
+        "tranco_tarama": 8313,
+        "usom": 3401,
+        "tranco_tarama_tr": 2696,
+        "phishtank": 2677
+      }
+    },
+    "temporal_test": {
+      "toplam": 16166,
+      "oltalama": 5157,
+      "mesru": 11009,
+      "alan_adi": 6489,
+      "kaynaklar": {
+        "tranco_tarama": 8313,
+        "usom": 2911,
+        "tranco_tarama_tr": 2696,
+        "phishtank": 2246
+      }
+    }
+  },
+  "zamansal_dilim_phishtank": 2423,
+  "usom": {
+    "ham": 21187,
+    "gecersiz": 0,
+    "temiz": 21186,
+    "yinelenen": 1,
+    "phishtank_ile_ortak": 7,
+    "alan_adi_siniri_sonrasi": 19880,
+    "tur": {
+      "domain": 19052,
+      "url": 828
+    }
+  },
+  "zamansal_kesim_usom_utc": "2026-12-02 09:10:44.102384+00:00",
+  "mesru_tr": {
+    "ham": 14420,
+    "gecersiz": 0,
+    "temiz": 13478,
+    "yeni": 13459
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "surum": "2026-12-20",
+  "temel_surum": "2026-12-19",
+  "dosyalar": [
+    {
+      "kaynak": "http://data.phishtank.com/data/online-valid.csv",
+      "dosya": "phishtank_online_valid.csv",
+      "bayt": 7982743,
+      "sha256": "425cfc3e56aa6dae18e12923e9ac092bba2289345b02b4624cba817e932d5863",
+      "indirme_zamani_utc": "2026-12-19T23:02:02+00:00"
+    },
+    {
+      "kaynak": "https://tranco-list.eu/top-1m.csv.zip",
+      "dosya": "tranco_top1m.csv.zip",
+      "bayt": 9696843,
+      "sha256": "8ec80efad049f3f34865c6286f75f2a78bdc22757d9bfd6f115ea63f83a0cac5",
+      "indirme_zamani_utc": "2026-12-19T23:02:12+00:00"
+    },
+    {
+      "kaynak": "https://siberguvenlik.gov.tr/api/address/index?connectiontype=PH",
+      "dosya": "usom_phishing.csv",
+      "bayt": 1649800,
+      "sha256": "c49682b58543b9b4f9f2007494e1fe97092cb193d2ea8b4611e880d74b6018e6",
+      "indirme_zamani_utc": "2026-12-20T20:43:21+00:00",
+      "kayit": 21187,
+      "istenen_sayfa": 1065,
+      "basarisiz_sayfa": 0
+    }
+  ]
+}
