@@ -66,9 +66,14 @@ Paneldeki sekmeler:
 - **Toplu denetim** – 200 adrese kadar liste; düzeye göre sıralı sonuç.
 - **Dayanıklılık denemesi** – girilen adrese kaçınma dönüşümlerini uygular ve her halini puanlar.
 - **Model ve sonuçlar** – başarı ölçütleri, aday sistem karşılaştırması, test tabloları, grafikler.
+- **Karşılaştırma** – iki adresi yan yana puanlar, farklı çıkan özellikleri listeler.
 - **Derin analiz** – eşik gezgini, puan dağılımı, kalibrasyon, özellik grubu çıkarma, öğrenme eğrisi, dilim
   sonuçları, kaçırılan adresler ve yanlış alarmlar.
 - **Kullanım** – servis açıldığından beri denetim sayısı, düzey dağılımı, gecikme (yalnızca sayaçlar).
+- **Kontrol merkezi** (sağ üstte) – tema, renk, köşe yuvarlaklığı, boyut ve yoğunluk; kendi risk eşikleriniz;
+  sonuçta hangi bölümlerin, kenar çubuğunda hangi sekmelerin görüneceği; geçmişin tarayıcıda saklanıp
+  saklanmayacağı; ayarları dışa ve içe aktarma. Ayarlar yalnızca tarayıcıda durur, içlerinde adres bulunmaz.
+- **Komut paleti** (`Ctrl K`) ve kısayollar: `/` adres kutusu, `,` kontrol merkezi, `1`–`7` sekmeler.
 
 ### REST API
 

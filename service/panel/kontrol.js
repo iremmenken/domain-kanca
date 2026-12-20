@@ -1,0 +1,528 @@
+// Kontrol merkezi: görünüm, kişisel eşikler, sonuç bölümleri, sekmeler, geçmiş, komut paleti, kısayollar,
+// karşılaştırma. Ayarlar yalnızca bu tarayıcıda (localStorage) durur; içlerinde adres yoktur.
+// Geçmiş, kullanıcı açıkça isterse aynı yerde saklanır; sunucuya hiçbir durumda gönderilmez.
+(() => {
+  const KEY = "phishdet.ayarlar", HKEY = "phishdet.gecmis";
+  const DEF = {
+    tema: "acik", renk: "lavanta", kose: 16, olcek: 100, yogunluk: "rahat", hareket: true, dar: false,
+    esikModu: "model", esikOrta: null, esikYuksek: null, gizli: [], gizliSekme: [],
+    yapistir: true, kaydir: true, gecmisSakla: false,
+  };
+  const RENK = { lavanta: ["Lavanta", "#6b4fe0"], nane: ["Nane", "#0b8372"], gok: ["Gök", "#2468d8"], bogurtlen: ["Böğürtlen", "#a436b8"], mandalina: ["Mandalina", "#c2560c"] };
+  const BLOK = { olcek: "Risk ölçeği", bulgular: "Adreste saptananlar", oneri: "Ne yapmalı", puan: "Puan nasıl oluştu", ozellik: "En etkili özellikler", adres: "Adresin bölümleri" };
+  const SEKME = { denetim: "Adres denetimi", toplu: "Toplu denetim", karsilastir: "Karşılaştırma", dayaniklilik: "Dayanıklılık denemesi", sonuclar: "Model ve sonuçlar", analiz: "Derin analiz", kullanim: "Kullanım" };
+  const LBL = { dusuk: "Düşük risk", orta: "Orta risk", yuksek: "Yüksek risk", belirsiz: "Belirsiz" };
+
+  function clean(o) {
+    // Yalnızca bilinen anahtarlar ve doğru türler kabul edilir (içe aktarılan dosya güvenilmezdir).
+    const s = { ...DEF };
+    if (!o || typeof o !== "object") return s;
+    for (const k of Object.keys(DEF)) {
+      const v = o[k], d = DEF[k];
+      if (v === undefined) continue;
+      if (Array.isArray(d)) { if (Array.isArray(v)) s[k] = v.filter((x) => typeof x === "string").slice(0, 20); }
+      else if (d === null) { if (v === null || (typeof v === "number" && v >= 0 && v <= 100)) s[k] = v; }
+      else if (typeof v === typeof d) s[k] = v;
+    }
+    if (!["acik", "koyu", "sistem"].includes(s.tema)) s.tema = DEF.tema;
+    if (!RENK[s.renk]) s.renk = DEF.renk;
+    s.kose = Math.min(28, Math.max(0, s.kose));
+    s.olcek = Math.min(125, Math.max(85, s.olcek));
+    return s;
+  }
+  let S;
+  try { S = clean(JSON.parse(localStorage.getItem(KEY))); } catch { S = { ...DEF }; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* depolama kapalı */ } };
+  const darkMq = matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => S.tema === "koyu" || (S.tema === "sistem" && darkMq.matches);
+  function applyLook() {
+    const d = document.documentElement;
+    d.dataset.theme = isDark() ? "dark" : "light";
+    d.dataset.renk = S.renk;
+    d.dataset.yogunluk = S.yogunluk;
+    d.dataset.hareket = S.hareket ? "var" : "yok";
+    d.dataset.dar = S.dar ? "1" : "0";
+    d.dataset.gizle = S.gizli.join(" ");
+    d.style.setProperty("--r", S.kose + "px");
+    d.style.setProperty("--olcek", String(S.olcek / 100));
+  }
+  applyLook();                       // sayfa çizilmeden önce: yanlış temayla parlama olmaz
+  darkMq.addEventListener("change", applyLook);
+
+  document.addEventListener("DOMContentLoaded", () => {
+    // panel.js'in genel yardımcıları ($, el, tr, api, download, busy, levelCell, showTab, checks...) burada hazırdır.
+    const toast = (msg) => {
+      const t = el("div", { className: "toast", textContent: msg });
+      $("k-toasts").append(t);
+      setTimeout(() => t.remove(), 2600);
+    };
+    const go = (name) => {
+      history.replaceState(null, "", "#" + name);
+      showTab(name);
+    };
+
+    // ---------- eşikler: modelin kendi eşikleri veya kullanıcının seçtikleri ----------
+    const thr = () => {
+      const m = modelInfo && modelInfo.esikler;
+      const mo = m ? 100 * m.orta : 50, mh = m ? 100 * m.yuksek : 85;
+      return S.esikModu === "ozel" && S.esikOrta !== null && S.esikYuksek !== null ? { orta: S.esikOrta, yuksek: S.esikYuksek, ozel: true, mo, mh } : { orta: mo, yuksek: mh, ozel: false, mo, mh };
+    };
+    const view = (r) => {
+      const t = thr();
+      if (!t.ozel || r.gecerli === false || r.duzey === "belirsiz" || typeof r.risk_puani !== "number") return r;
+      const d = r.risk_puani > t.yuksek ? "yuksek" : r.risk_puani > t.orta ? "orta" : "dusuk";
+      return { ...r, duzey: d, duzey_etiketi: LBL[d], model_duzeyi: r.duzey_etiketi, kullanici_esikleri: { orta: t.orta, yuksek: t.yuksek } };
+    };
+
+    // ---------- tek sonuç ----------
+    let lastRaw = null;
+    window.renderScale = (score) => {
+      const t = thr(), widths = [t.orta, t.yuksek - t.orta, 100 - t.yuksek];
+      ["low", "mid", "high"].forEach((k, i) => {
+        $("z-" + k).style.width = widths[i] + "%";
+        $("l-" + k).style.width = widths[i] + "%";
+      });
+      $("l-mid").textContent = "Orta, " + tr(t.orta, 0) + " üstü";
+      $("l-high").textContent = "Yüksek, " + tr(t.yuksek, 0) + " üstü";
+      $("r-pin").style.left = Math.max(0.6, Math.min(99.4, score)) + "%";
+    };
+    const baseResult = renderResult;
+    window.renderResult = (r, quiet) => {
+      lastRaw = r;
+      const v = view(r), t = thr();
+      baseResult(v);
+      $("r-ring").style.strokeDashoffset = String(326.73 * (1 - Math.max(0, Math.min(100, v.risk_puani)) / 100));
+      const own = $("k-own");
+      own.hidden = !v.kullanici_esikleri;
+      if (v.kullanici_esikleri) {
+        own.textContent = "Düzey sizin eşiklerinize göre belirlendi (orta " + tr(t.orta, 1) + ", yüksek " + tr(t.yuksek, 1) + "). Modelin kendi kararı: " + r.duzey_etiketi + ". Aşağıdaki öneriler ve açıklamalar modelin kendi kararına göre yazılmıştır.";
+        $("r-gap").textContent = "";
+      }
+      if (!quiet && S.kaydir) $("check-result").scrollIntoView({ behavior: S.hareket ? "smooth" : "auto", block: "nearest" });
+    };
+    const summaryText = (r) => {
+      const v = view(r);
+      return [r.url || $("url").value.trim(), v.duzey_etiketi + ", risk puanı " + tr(v.risk_puani, 1) + " / 100", r.ozet && r.ozet.neden ? "Başlıca neden: " + r.ozet.neden : "", r.parcalar ? "Gerçek alan adı: " + r.parcalar.kayitli_alan_adi : ""].filter(Boolean).join("\n");
+    };
+    $("k-copy").addEventListener("click", async () => {
+      if (!lastRaw) return;
+      try {
+        await navigator.clipboard.writeText(summaryText(lastRaw));
+        toast("Özet panoya kopyalandı");
+      } catch {
+        toast("Panoya yazılamadı; tarayıcı izin vermedi");
+      }
+    });
+    $("k-to-robust").addEventListener("click", () => {
+      $("tr-url").value = $("url").value.trim();
+      go("dayaniklilik");
+      $("tr-form").requestSubmit();
+    });
+    $("k-to-compare").addEventListener("click", () => {
+      $("c-a").value = $("url").value.trim();
+      $("c-b").value = "";
+      go("karsilastir");
+      $("c-b").focus();
+    });
+    $("k-paste").addEventListener("click", async () => {
+      try {
+        const t = (await navigator.clipboard.readText()).trim();
+        if (!t) return toast("Pano boş");
+        $("url").value = t;
+        $("check-form").requestSubmit();
+      } catch {
+        toast("Pano okunamadı; adresi Ctrl+V ile yapıştırın");
+        $("url").focus();
+      }
+    });
+    $("url").addEventListener("paste", () => {
+      if (S.yapistir) setTimeout(() => $("url").value.trim() && $("check-form").requestSubmit(), 0);
+    });
+
+    // ---------- geçmiş ----------
+    const persist = () => {
+      try {
+        if (S.gecmisSakla) localStorage.setItem(HKEY, JSON.stringify(checks));
+        else localStorage.removeItem(HKEY);
+      } catch { /* depolama dolu veya kapalı */ }
+    };
+    window.renderChecks = () => {
+      const q = $("h-search").value.trim().toLocaleLowerCase("tr-TR");
+      const rows = checks.filter((h) => !q || h.url.toLocaleLowerCase("tr-TR").includes(q));
+      $("history-wrap").hidden = checks.length === 0;
+      $("h-empty").hidden = rows.length > 0;
+      $("h-note").textContent = "Bir satıra tıklayınca o adresin sonucu yeniden açılır. " + (S.gecmisSakla ? "Liste bu tarayıcıda saklanıyor; sunucuda tutulmaz. Kontrol merkezinden kapatabilirsiniz." : "Liste yalnızca bu sekmenin belleğindedir; sekme kapanınca silinir, sunucuda tutulmaz.");
+      $("history").tBodies[0].replaceChildren(
+        ...rows.map((h) => {
+          const v = view(h);
+          const open = el("button", { type: "button", className: "rowlink", textContent: h.url });
+          open.addEventListener("click", () => {
+            $("url").value = h.url;
+            renderResult(h);
+          });
+          const del = el("button", { type: "button", className: "icon-btn", textContent: "×", title: "Bu adresi listeden sil" });
+          del.addEventListener("click", () => {
+            checks.splice(checks.indexOf(h), 1);
+            renderChecks();
+          });
+          return el("tr", {}, el("td", { className: "url" }, open), el("td", { className: "num", textContent: tr(h.risk_puani, 1) }), levelCell(v.duzey, v.duzey_etiketi), el("td", { className: "num" }, del));
+        })
+      );
+      persist();
+    };
+    $("h-search").addEventListener("input", renderChecks);
+    const clearHistory = () => {
+      if (!checks.length) return toast("Geçmiş zaten boş");
+      checks.length = 0;
+      renderChecks();
+      toast("Geçmiş temizlendi");
+    };
+    $("h-clear").addEventListener("click", clearHistory);
+    $("h-csv").addEventListener("click", () => {
+      const q = (x) => '"' + String(x ?? "").replaceAll('"', '""') + '"';
+      const lines = ["adres;gercek_alan_adi;risk_puani;duzey", ...checks.map((h) => [q(h.url), q(h.parcalar && h.parcalar.kayitli_alan_adi), String(h.risk_puani).replace(".", ","), q(view(h).duzey_etiketi)].join(";"))];
+      download("denetim-gecmisi.csv", "\ufeff" + lines.join("\r\n"), "text/csv;charset=utf-8");
+    });
+    if (S.gecmisSakla) {
+      try {
+        const old = JSON.parse(localStorage.getItem(HKEY));
+        if (Array.isArray(old)) checks.push(...old.filter((h) => h && typeof h.url === "string" && typeof h.risk_puani === "number").slice(0, 50));
+      } catch { /* bozuk kayıt yok sayılır */ }
+      if (checks.length) renderChecks();
+    }
+
+    // ---------- toplu denetim: düzeyler ve özet seçili eşiklere göre ----------
+    const baseBatch = renderBatch;
+    let bRaw = null, bView = null;
+    window.renderBatch = () => {
+      if (batchRows !== bView) bRaw = batchRows;
+      const order = { yuksek: 0, orta: 1, belirsiz: 2, dusuk: 3 };
+      bView = bRaw.map(view).sort((a, b) => (a.gecerli ? order[a.duzey] : 4) - (b.gecerli ? order[b.duzey] : 4) || (b.risk_puani || 0) - (a.risk_puani || 0));
+      batchRows = bView;
+      const stat = (k, n) => el("div", { className: "stat" }, el("div", { className: "k", textContent: k }), el("div", { className: "v", textContent: n }));
+      const count = (lv) => bView.filter((s) => s.gecerli && s.duzey === lv).length;
+      $("batch-summary").replaceChildren(stat("Toplam", bView.length), stat("Yüksek risk", count("yuksek")), stat("Orta risk", count("orta")), stat("Belirsiz", count("belirsiz")), stat("Düşük risk", count("dusuk")), stat("Geçersiz", bView.filter((s) => !s.gecerli).length));
+      baseBatch();
+    };
+
+    const refresh = () => {
+      applyLook();
+      if (lastRaw && !$("check-result").hidden) renderResult(lastRaw, true);
+      if (checks.length) renderChecks();
+      if (bRaw) renderBatch();
+      applyTabs();
+      $("k-theme-label").textContent = isDark() ? "Açık tema" : "Koyu tema";
+    };
+    const applyTabs = () => {
+      document.querySelectorAll(".tabs button").forEach((b) => (b.hidden = b.dataset.tab !== "denetim" && S.gizliSekme.includes(b.dataset.tab)));
+      const cur = document.querySelector('.tabs button[aria-selected="true"]');
+      if (cur && cur.hidden) go("denetim");
+    };
+    const set = (k, v) => {
+      S[k] = v;
+      save();
+      refresh();
+    };
+
+    // ---------- kontrol merkezi ----------
+    let analysis;                    // undefined: istenmedi, null: yok
+    const body = $("k-settings-body");
+    const row = (title, hint, control, tag = "div") => el(tag, { className: "k-row" }, el("span", {}, title, ...(hint ? [el("small", { textContent: hint })] : [])), control);
+    const sw = (title, hint, on, change) => {
+      const i = el("input", { type: "checkbox", className: "switch", checked: on });
+      i.addEventListener("change", () => change(i.checked));
+      return row(title, hint, i, "label");
+    };
+    const seg = (name, opts, cur, change) =>
+      el("div", { className: "seg" }, ...Object.entries(opts).map(([v, text]) => {
+        const i = el("input", { type: "radio", name, value: v, checked: v === cur });
+        i.addEventListener("change", () => change(v));
+        return el("label", {}, i, el("span", { textContent: text }));
+      }));
+    const range = (title, hint, min, max, step, val, fmt, change, disabled) => {
+      const out = el("output", { textContent: fmt(val) });
+      const i = el("input", { type: "range", min, max, step, value: val, disabled: !!disabled });
+      i.addEventListener("input", () => {
+        const shown = change(Number(i.value));
+        if (shown !== undefined) i.value = shown;
+        out.textContent = fmt(Number(i.value));
+      });
+      return row(title, hint, el("span", { className: "row" }, i, out), "label");
+    };
+    const group = (title, text, ...kids) => el("section", { className: "k-group" }, el("h3", { textContent: title }), ...(text ? [el("p", { textContent: text })] : []), ...kids);
+    const listToggle = (key, id, name, hint) =>
+      sw(name, hint, !S[key].includes(id), (on) => set(key, on ? S[key].filter((x) => x !== id) : [...S[key], id]));
+
+    function thrInfo() {
+      const t = thr();
+      const box = el("p", { className: "k-info" });
+      const base = t.ozel ? "Kendi eşikleriniz kullanılıyor. Modelin eşikleri: orta " + tr(t.mo, 1) + ", yüksek " + tr(t.mh, 1) + "." : "Modelin doğrulama verisinde belirlenen eşikleri kullanılıyor: orta " + tr(t.mo, 1) + ", yüksek " + tr(t.mh, 1) + ".";
+      const A = analysis && modelInfo && analysis.puan_modeli === modelInfo.sistem ? analysis.esik_egrisi.test[Math.round(t.yuksek * 2)] : null;
+      box.textContent = base + (A ? " Yüksek risk eşiği " + tr(t.yuksek, 1) + " iken test verisinde oltalama adreslerinin " + pct(A.duyarlilik) + " kadarı yakalanıyor, meşru adreslerin " + pct(A.yanlis_pozitif_orani, 2) + " kadarı yanlış işaretleniyor." : "");
+      return box;
+    }
+    function build() {
+      const t = thr(), ozel = S.esikModu === "ozel";
+      const preset = (name, o, h) => {
+        const b = el("button", { type: "button", className: "plain", textContent: name });
+        b.addEventListener("click", () => {
+          Object.assign(S, { esikModu: "ozel", esikOrta: Math.round(o * 2) / 2, esikYuksek: Math.round(h * 2) / 2 });
+          save();
+          refresh();
+          build();
+        });
+        return b;
+      };
+      const btn = (text, fn, cls) => {
+        const b = el("button", { type: "button", className: cls || "plain", textContent: text });
+        b.addEventListener("click", fn);
+        return b;
+      };
+      const file = el("input", { type: "file", accept: "application/json,.json", hidden: true });
+      file.addEventListener("change", async () => {
+        try {
+          S = clean(JSON.parse(await file.files[0].text()));
+          save();
+          refresh();
+          build();
+          toast("Ayarlar içe aktarıldı");
+        } catch {
+          toast("Dosya okunamadı; geçerli bir ayar dosyası değil");
+        }
+      });
+      const info = thrInfo();
+      const reinfo = () => {
+        info.textContent = thrInfo().textContent;
+      };
+      body.replaceChildren(
+        group("Görünüm", "",
+          row("Tema", "", seg("k-tema", { acik: "Açık", koyu: "Koyu", sistem: "Sistem" }, S.tema, (v) => set("tema", v))),
+          row("Renk", "", el("div", { className: "swatches" }, ...Object.entries(RENK).map(([k, [name, c]]) => {
+            const i = el("input", { type: "radio", name: "k-renk", value: k, checked: k === S.renk });
+            i.addEventListener("change", () => set("renk", k));
+            const sp = el("span", { title: name });
+            sp.style.setProperty("--c", c);
+            return el("label", {}, i, sp, el("span", { className: "sr", textContent: name }));
+          }))),
+          range("Köşeler", "keskin ile yuvarlak arası", 0, 28, 1, S.kose, (v) => v + " px", (v) => set("kose", v)),
+          range("Boyut", "yazı ve içerik ölçeği", 85, 125, 5, S.olcek, (v) => "%" + v, (v) => set("olcek", v)),
+          row("Yoğunluk", "", seg("k-yog", { rahat: "Rahat", siki: "Sıkı" }, S.yogunluk, (v) => set("yogunluk", v))),
+          sw("Hareket", "geçişler ve canlandırmalar", S.hareket, (v) => set("hareket", v)),
+          sw("Dar kenar çubuğu", "yalnızca simgeler", S.dar, (v) => set("dar", v))
+        ),
+        group("Risk eşikleri", "Puanı model verir; hangi puandan sonra orta veya yüksek risk deneceğine siz karar verebilirsiniz. Kısaltılmış bağlantılar her durumda Belirsiz kalır.",
+          row("Kullanılan eşikler", "", seg("k-esik", { model: "Modelin", ozel: "Benim" }, S.esikModu, (v) => {
+            Object.assign(S, { esikModu: v, esikOrta: S.esikOrta ?? Math.round(t.mo * 2) / 2, esikYuksek: S.esikYuksek ?? Math.round(t.mh * 2) / 2 });
+            save();
+            refresh();
+            build();
+          })),
+          el("div", { className: "k-buttons" }, preset("Temkinli", t.mo / 2, (t.mo + t.mh) / 2), preset("Modelle aynı", t.mo, t.mh), preset("Rahat", (t.mo + t.mh) / 2, (t.mh + 100) / 2)),
+          range("Orta risk eşiği", "", 0, 99, 0.5, ozel ? t.orta : t.mo, (v) => tr(v, 1), (v) => {
+            v = Math.min(v, S.esikYuksek - 0.5);
+            set("esikOrta", v);
+            reinfo();
+            return v;
+          }, !ozel),
+          range("Yüksek risk eşiği", "", 1, 100, 0.5, ozel ? t.yuksek : t.mh, (v) => tr(v, 1), (v) => {
+            v = Math.max(v, S.esikOrta + 0.5);
+            set("esikYuksek", v);
+            reinfo();
+            return v;
+          }, !ozel),
+          info
+        ),
+        group("Sonuçta gösterilecek bölümler", "", ...Object.entries(BLOK).map(([k, n]) => listToggle("gizli", k, n))),
+        group("Sekmeler", "Kullanmadığınız sekmeleri kenar çubuğundan kaldırın.", ...Object.entries(SEKME).filter(([k]) => k !== "denetim").map(([k, n]) => listToggle("gizliSekme", k, n))),
+        group("Davranış", "",
+          sw("Yapıştırınca hemen denetle", "adres kutusuna yapıştırılan adres beklemeden denetlenir", S.yapistir, (v) => set("yapistir", v)),
+          sw("Sonuca kaydır", "denetim bitince sonuç görünür alana gelir", S.kaydir, (v) => set("kaydir", v)),
+          sw("Geçmişi bu tarayıcıda sakla", "kapalıyken liste sekme kapanınca silinir; açıkken adresler yalnızca bu bilgisayarda durur", S.gecmisSakla, (v) => {
+            set("gecmisSakla", v);
+            persist();
+          })
+        ),
+        group("Ayarları yönet", "Ayar dosyasında adres bulunmaz.",
+          el("div", { className: "k-buttons" },
+            btn("Dışa aktar", () => download("panel-ayarlari.json", JSON.stringify(S, null, 2), "application/json")),
+            btn("İçe aktar", () => file.click()),
+            btn("Varsayılanlara dön", () => {
+              S = { ...DEF };
+              save();
+              persist();
+              refresh();
+              build();
+              toast("Ayarlar varsayılana döndü");
+            }, "ghost danger"),
+            file
+          )
+        )
+      );
+    }
+    const openSettings = async () => {
+      build();
+      if (!$("k-settings").open) $("k-settings").showModal();
+      if (analysis === undefined) {
+        try {
+          analysis = (await api("/v1/analysis")).analiz;
+        } catch {
+          analysis = null;
+        }
+        build();
+      }
+    };
+    $("k-open-settings").addEventListener("click", openSettings);
+    document.querySelectorAll("dialog").forEach((d) => {
+      d.addEventListener("click", (ev) => ev.target === d && d.close());       // dışına tıklayınca kapanır
+      d.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => d.close()));
+    });
+    $("k-theme").addEventListener("click", () => set("tema", isDark() ? "acik" : "koyu"));
+    $("k-rail").addEventListener("click", () => set("dar", !S.dar));
+
+    // ---------- komut paleti ----------
+    const commands = () => [
+      ...Object.entries(SEKME).filter(([k]) => !S.gizliSekme.includes(k) || k === "denetim").map(([k, n], i) => ({ ad: n, tur: "Sekme " + (i + 1), calis: () => go(k) })),
+      { ad: "Kontrol merkezini aç", tur: "Ayar", calis: openSettings },
+      { ad: isDark() ? "Açık temaya geç" : "Koyu temaya geç", tur: "Görünüm", calis: () => set("tema", isDark() ? "acik" : "koyu") },
+      ...Object.entries(RENK).map(([k, [n]]) => ({ ad: "Renk: " + n, tur: "Görünüm", calis: () => set("renk", k) })),
+      { ad: S.dar ? "Kenar çubuğunu genişlet" : "Kenar çubuğunu daralt", tur: "Görünüm", calis: () => set("dar", !S.dar) },
+      { ad: S.yogunluk === "siki" ? "Rahat yoğunluğa geç" : "Sıkı yoğunluğa geç", tur: "Görünüm", calis: () => set("yogunluk", S.yogunluk === "siki" ? "rahat" : "siki") },
+      { ad: S.esikModu === "ozel" ? "Modelin eşiklerine dön" : "Kendi eşiklerimi kullan", tur: "Eşik", calis: () => (S.esikModu === "ozel" ? set("esikModu", "model") : openSettings()) },
+      { ad: "Geçmişi temizle", tur: "Geçmiş", calis: clearHistory },
+      { ad: "Son raporu indir (JSON)", tur: "Dışa aktarma", calis: () => (lastReport ? $("d-download").click() : toast("Önce bir adres denetleyin")) },
+      { ad: "Örnek dene: taklit alan adı", tur: "Örnek", calis: () => check("http://paypal.com.secure-login.example.xyz/verify/account?id=42") },
+    ];
+    const check = (url) => {
+      go("denetim");
+      $("url").value = url;
+      $("check-form").requestSubmit();
+    };
+    let items = [], sel = 0;
+    const drawPalette = () => {
+      const raw = $("k-q").value.trim(), q = raw.toLocaleLowerCase("tr-TR");
+      items = commands().filter((c) => !q || (c.ad + " " + c.tur).toLocaleLowerCase("tr-TR").includes(q));
+      if (/^(https?:\/\/\S+|[\w-]+(\.[\w-]+)+\S*)$/i.test(raw)) {
+        const url = /^https?:\/\//i.test(raw) ? raw : "http://" + raw;
+        items.unshift({ ad: "Denetle: " + raw, tur: "Adres", calis: () => check(url) }, { ad: "Dayanıklılığını dene: " + raw, tur: "Adres", calis: () => {
+          $("tr-url").value = url;
+          go("dayaniklilik");
+          $("tr-form").requestSubmit();
+        } });
+      }
+      sel = Math.min(sel, Math.max(0, items.length - 1));
+      $("k-list").replaceChildren(
+        ...(items.length ? items.map((c, i) => {
+          const li = el("li", { role: "option" }, el("b", { textContent: c.ad }), el("small", { textContent: c.tur }));
+          li.setAttribute("aria-selected", String(i === sel));
+          li.addEventListener("click", () => run(i));
+          return li;
+        }) : [el("li", { className: "none", textContent: "Eşleşen komut yok. Bir adres yapıştırırsanız doğrudan denetleyebilirsiniz." })])
+      );
+      const cur = $("k-list").children[sel];
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+    };
+    const run = (i) => {
+      const c = items[i];
+      if (!c) return;
+      $("k-palette").close();
+      c.calis();
+    };
+    const openPalette = () => {
+      $("k-q").value = "";
+      sel = 0;
+      if (!$("k-palette").open) $("k-palette").showModal();
+      drawPalette();
+    };
+    $("k-open-palette").addEventListener("click", openPalette);
+    $("k-q").addEventListener("input", () => {
+      sel = 0;
+      drawPalette();
+    });
+    $("k-q").addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        sel = (sel + (ev.key === "ArrowDown" ? 1 : items.length - 1)) % Math.max(1, items.length);
+        drawPalette();
+      } else if (ev.key === "Enter") {
+        ev.preventDefault();
+        run(sel);
+      }
+    });
+
+    // ---------- kısayollar ----------
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        return openPalette();
+      }
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || document.querySelector("dialog[open]");
+      if (typing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (ev.key === "/") {
+        ev.preventDefault();
+        go("denetim");
+        $("url").focus();
+        $("url").select();
+      } else if (ev.key === ",") openSettings();
+      else if (/^[1-7]$/.test(ev.key)) {
+        const b = [...document.querySelectorAll(".tabs button:not([hidden])")][Number(ev.key) - 1];
+        if (b) go(b.dataset.tab);
+      }
+    });
+
+    // ---------- karşılaştırma ----------
+    $("c-swap").addEventListener("click", () => {
+      [$("c-a").value, $("c-b").value] = [$("c-b").value, $("c-a").value];
+    });
+    $("c-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const urls = [$("c-a").value.trim(), $("c-b").value.trim()];
+      if (!urls[0] || !urls[1]) return;
+      setError("c-error");
+      busy(ev.target, true);
+      try {
+        const res = [];
+        for (const url of urls) res.push({ url, ...(await api("/v1/predict", { url, aciklama: true, ayrinti: true })) });
+        const [a, b] = res, names = ["Birinci adres", "İkinci adres"];
+        const d = b.risk_puani - a.risk_puani;
+        $("c-out").hidden = false;
+        $("c-sum").textContent = Math.abs(d) < 0.05 ? "İki adres aynı risk puanını aldı." : names[d > 0 ? 1 : 0] + " " + tr(Math.abs(d), 1) + " puan daha riskli görünüyor." + (a.parcalar && b.parcalar ? (a.parcalar.kayitli_alan_adi === b.parcalar.kayitli_alan_adi ? " İkisi de aynı alan adına gidiyor: " + a.parcalar.kayitli_alan_adi + "." : " İki adres farklı alan adlarına gidiyor: " + a.parcalar.kayitli_alan_adi + " ve " + b.parcalar.kayitli_alan_adi + ".") : "");
+        $("c-cards").replaceChildren(
+          ...res.map((r, i) => {
+            const v = view(r);
+            const open = el("button", { type: "button", className: "plain", textContent: "Tam sonucu aç" });
+            open.addEventListener("click", () => {
+              go("denetim");
+              $("url").value = r.url;
+              renderResult(r);
+            });
+            const card = el("article", { className: "result c-card" },
+              el("p", { className: "caption", textContent: names[i] }), el("p", { className: "c-url", textContent: r.url }),
+              el("div", { className: "c-score", textContent: tr(r.risk_puani, 1) }), el("div", { className: "level", textContent: v.duzey_etiketi }),
+              el("dl", {}, el("div", {}, el("dt", { textContent: "Gerçek alan adı" }), el("dd", { textContent: r.parcalar ? r.parcalar.kayitli_alan_adi : "–" })), el("div", {}, el("dt", { textContent: "Başlıca neden" }), el("dd", { textContent: (r.ozet && r.ozet.neden) || "–" }))),
+              open);
+            card.dataset.level = v.duzey;
+            return card;
+          })
+        );
+        const fa = a.ayrinti ? a.ayrinti.ozellikler : [], fb = new Map((b.ayrinti ? b.ayrinti.ozellikler : []).map((f) => [f.aciklama, f]));
+        const sg = (x) => (x > 0 ? "+" : x < 0 ? "−" : "") + tr(Math.abs(x), 3);
+        const diff = fa.filter((f) => fb.has(f.aciklama) && String(fb.get(f.aciklama).deger) !== String(f.deger)).sort((x, y) => Math.abs(fb.get(y.aciklama).katki - y.katki) - Math.abs(fb.get(x.aciklama).katki - x.katki));
+        $("c-same").hidden = diff.length > 0;
+        $("c-table").tBodies[0].replaceChildren(
+          ...diff.map((f) => {
+            const g = fb.get(f.aciklama);
+            return el("tr", {}, el("td", { textContent: f.aciklama }), el("td", { className: "val", textContent: f.deger }), el("td", { className: "num", textContent: sg(f.katki) }), el("td", { className: "val", textContent: g.deger }), el("td", { className: "num", textContent: sg(g.katki) }));
+          })
+        );
+      } catch (e) {
+        $("c-out").hidden = true;
+        setError("c-error", e.message);
+      } finally {
+        busy(ev.target, false);
+      }
+    });
+
+    refresh();
+    if (location.hash === "#ayarlar") openSettings();
+  });
+})();

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oltalama URL Tespiti</title>
   <link rel="stylesheet" href="/panel/panel.css">
+  <link rel="stylesheet" href="/panel/kontrol.css">
+  <script src="/panel/kontrol.js"></script>
 </head>
 <body>
   <aside class="rail">
@@ -13,13 +15,15 @@
       <h1>Oltalama URL Tespiti</h1>
     </div>
     <nav class="tabs" role="tablist" aria-label="Bölümler">
-      <button role="tab" aria-selected="true" data-tab="denetim">Adres denetimi</button>
-      <button role="tab" aria-selected="false" data-tab="toplu">Toplu denetim</button>
-      <button role="tab" aria-selected="false" data-tab="dayaniklilik">Dayanıklılık denemesi</button>
-      <button role="tab" aria-selected="false" data-tab="sonuclar">Model ve sonuçlar</button>
-      <button role="tab" aria-selected="false" data-tab="analiz">Derin analiz</button>
-      <button role="tab" aria-selected="false" data-tab="kullanim">Kullanım</button>
+      <button role="tab" aria-selected="true" data-tab="denetim" title="Adres denetimi"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Adres denetimi</span></button>
+      <button role="tab" aria-selected="false" data-tab="toplu" title="Toplu denetim"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>Toplu denetim</span></button>
+      <button role="tab" aria-selected="false" data-tab="karsilastir" title="Karşılaştırma"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7.5" height="16" rx="2.2"/><rect x="13.5" y="4" width="7.5" height="16" rx="2.2"/></svg><span>Karşılaştırma</span></button>
+      <button role="tab" aria-selected="false" data-tab="dayaniklilik" title="Dayanıklılık denemesi"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 20 6v6c0 4.4-3.3 7.8-8 9.3C7.3 19.8 4 16.4 4 12V6z"/></svg><span>Dayanıklılık denemesi</span></button>
+      <button role="tab" aria-selected="false" data-tab="sonuclar" title="Model ve sonuçlar"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Model ve sonuçlar</span></button>
+      <button role="tab" aria-selected="false" data-tab="analiz" title="Derin analiz"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 5-6 4 3 5-7 4 4"/></svg><span>Derin analiz</span></button>
+      <button role="tab" aria-selected="false" data-tab="kullanim" title="Kullanım"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Kullanım</span></button>
     </nav>
+    <button type="button" id="k-rail" class="rail-toggle" title="Kenar çubuğunu daralt veya genişlet"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span>Daralt</span></button>
     <dl class="model" id="model-info">
       <div><dt>Çalışan sistem</dt><dd id="mi-system">Yükleniyor…</dd></div>
       <div><dt>Model sürümü</dt><dd id="mi-version">–</dd></div>
@@ -28,6 +32,11 @@
   </aside>
 
   <main>
+    <div class="topbar">
+      <button type="button" id="k-open-palette" class="search-btn"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Ara veya komut çalıştır</span><kbd>Ctrl K</kbd></button>
+      <button type="button" id="k-theme" class="chip-btn" title="Açık ve koyu tema arasında geç"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span id="k-theme-label">Tema</span></button>
+      <button type="button" id="k-open-settings" class="chip-btn strong"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Kontrol merkezi</span></button>
+    </div>
     <!-- Adres denetimi -->
     <section id="tab-denetim" class="tab">
       <header class="page-head">
@@ -39,6 +48,7 @@
         <div class="joined">
           <input id="url" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false"
                  placeholder="https://ornek.com/sayfa" required>
+          <button type="button" id="k-paste" class="plain">Yapıştır</button>
           <button type="submit" class="primary">Denetle</button>
         </div>
         <p class="hint">Denemek için:
@@ -56,8 +66,20 @@
           <p id="r-owner" class="anatomy-note"></p>
         </div>
         <div class="verdict">
-          <div><div id="r-level" class="level"></div><p id="r-reason" class="reason"></p></div>
-          <div class="score"><span id="r-score">–</span><span class="of">/ 100 risk puanı</span></div>
+          <div class="ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-bg" cx="60" cy="60" r="52"/><circle id="r-ring" class="ring-fg" cx="60" cy="60" r="52"/></svg>
+            <div class="ring-num"><span id="r-score">–</span><small>/ 100 risk puanı</small></div>
+          </div>
+          <div class="verdict-text">
+            <div id="r-level" class="level"></div>
+            <p id="r-reason" class="reason"></p>
+            <p id="k-own" class="own" hidden></p>
+            <div class="actions">
+              <button type="button" id="k-copy" class="plain">Özeti kopyala</button>
+              <button type="button" id="k-to-robust" class="plain">Dayanıklılığını dene</button>
+              <button type="button" id="k-to-compare" class="plain">Karşılaştırmaya ekle</button>
+            </div>
+          </div>
         </div>
         <div class="scale" aria-hidden="true">
           <div class="scale-track">
@@ -87,7 +109,7 @@
           <p id="d-method" class="caption"></p>
         </section>
 
-        <section class="block">
+        <section id="d-top-wrap" class="block">
           <h3>Kararı en çok etkileyen üç özellik</h3>
           <ol id="r-features" class="features"></ol>
           <p class="legend"><span class="key key-down"></span>riski azaltıyor <span class="key key-up"></span>riski artırıyor</p>
@@ -112,8 +134,15 @@
 
       <div id="history-wrap" hidden>
         <h3 class="section">Bu oturumda denetlenenler</h3>
-        <p class="caption">Bir satıra tıklayınca o adresin sonucu yeniden açılır. Liste yalnızca bu sekmenin belleğindedir; sunucuda tutulmaz.</p>
-        <div class="table-wrap"><table id="history"><thead><tr><th>Adres</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
+        <p class="caption" id="h-note"></p>
+        <div class="row wrap tools">
+          <label class="sr" for="h-search">Geçmişte ara</label>
+          <input id="h-search" type="text" placeholder="Geçmişte ara" autocomplete="off" spellcheck="false">
+          <button type="button" id="h-csv" class="ghost">Listeyi indir (CSV)</button>
+          <button type="button" id="h-clear" class="ghost danger">Geçmişi temizle</button>
+        </div>
+        <div class="table-wrap"><table id="history"><thead><tr><th>Adres</th><th class="num">Puan</th><th>Düzey</th><th class="num"><span class="sr">Sil</span></th></tr></thead><tbody></tbody></table></div>
+        <p id="h-empty" class="caption" hidden>Aramayla eşleşen adres yok.</p>
       </div>
     </section>
 
@@ -140,6 +169,28 @@
       </div>
       <div class="table-wrap" id="batch-wrap" hidden><table id="batch-table"><thead><tr><th>Adres</th><th>Gerçek alan adı</th><th>Başlıca neden</th><th class="num">Puan</th><th>Düzey</th></tr></thead><tbody></tbody></table></div>
       <p id="batch-empty" class="caption" hidden>Bu düzeyde adres yok.</p>
+    </section>
+
+    <!-- Karşılaştırma -->
+    <section id="tab-karsilastir" class="tab" hidden>
+      <header class="page-head">
+        <h2>Karşılaştırma</h2>
+        <p>İki adresi yan yana puanlayın ve aralarındaki farkı görün. Gerçek bir adresle taklidini karşılaştırmak için kullanışlıdır.</p>
+      </header>
+      <form id="c-form" class="c-form">
+        <div><label for="c-a">Birinci adres</label><input id="c-a" type="text" inputmode="url" autocomplete="off" spellcheck="false" value="https://www.paypal.com/signin" required></div>
+        <div><label for="c-b">İkinci adres</label><input id="c-b" type="text" inputmode="url" autocomplete="off" spellcheck="false" value="http://paypal.com.secure-login.example.xyz/signin" required></div>
+        <div class="row end"><button type="button" id="c-swap" class="plain">Yerlerini değiştir</button><button type="submit" class="primary">Karşılaştır</button></div>
+      </form>
+      <p id="c-error" class="error" hidden></p>
+      <div id="c-out" hidden>
+        <p id="c-sum" class="notice"></p>
+        <div id="c-cards" class="c-cards"></div>
+        <h3 class="section">Farklı çıkan özellikler</h3>
+        <p class="caption">İki adreste değeri farklı olan özellikler ve her birinin puana katkısı. Katkı sıfırdan büyükse riski artırır, küçükse azaltır.</p>
+        <div class="table-wrap"><table id="c-table"><thead><tr><th>Özellik</th><th>Birinci adres</th><th class="num">Katkı</th><th>İkinci adres</th><th class="num">Katkı</th></tr></thead><tbody></tbody></table></div>
+        <p id="c-same" class="caption" hidden>İki adresin incelenen tüm özellikleri aynı.</p>
+      </div>
     </section>
 
     <!-- Dayanıklılık denemesi -->
@@ -283,6 +334,16 @@
       üçüncü taraflara gönderilmez.
     </footer>
   </main>
+  <dialog id="k-settings" class="drawer" aria-labelledby="k-settings-title">
+    <header class="drawer-head"><h2 id="k-settings-title">Kontrol merkezi</h2><button type="button" class="icon-btn" data-close aria-label="Kapat">×</button></header>
+    <div id="k-settings-body" class="drawer-body"></div>
+  </dialog>
+  <dialog id="k-palette" class="palette" aria-label="Komutlar">
+    <input id="k-q" type="text" placeholder="Bir komut yazın veya adres yapıştırın" autocomplete="off" spellcheck="false" aria-controls="k-list">
+    <ul id="k-list" role="listbox"></ul>
+    <p class="palette-foot"><kbd>↑</kbd><kbd>↓</kbd> seç <kbd>Enter</kbd> çalıştır <kbd>Esc</kbd> kapat <kbd>/</kbd> adres kutusu <kbd>,</kbd> kontrol merkezi <kbd>1</kbd>–<kbd>7</kbd> sekmeler</p>
+  </dialog>
+  <div id="k-toasts" class="toasts" aria-live="polite"></div>
   <div id="a-tip" class="tip" hidden></div>
   <script src="/panel/analiz.js"></script>
   <script src="/panel/panel.js"></script>
