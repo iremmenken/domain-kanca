@@ -314,6 +314,7 @@
         el("td", { className: "b-reason", textContent: bReason(s) }), el("td", { className: "b-chips" }, ...(chips.length ? chips : ["–"])),
         el("td", { className: "num b-score" }, el("span", { textContent: tr(s.risk_puani, 1) }), el("div", { className: "b-mini" }, fill)), levelCell(s.duzey, s.duzey_etiketi));
       row.dataset.level = s.duzey;
+      row.dataset.url = s.url;
       row.addEventListener("click", (ev) => {
         if (ev.target.closest("button, a") && !ev.target.closest(".b-exp")) return;
         if (String(getSelection()) && !ev.target.closest(".b-exp")) return;         // metin seçerken açılıp kapanmasın
@@ -357,6 +358,106 @@
           fact("Kural korumasıyla yükselen", ok.filter((s) => s.kural_korumasi).length),
           fact("Toplam işlem süresi", ms >= 1000 ? tr(ms / 1000, 1) + " sn" : tr(ms, 0) + " ms", "adres başına " + tr(ms / ok.length, 0) + " ms")));
     };
+    // ---------- toplu denetim: grafikler ----------
+    const NS = "http://www.w3.org/2000/svg";
+    const sv = (tag, attrs = {}, text) => {
+      const n = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      if (text !== undefined) n.textContent = text;
+      return n;
+    };
+    const bTip = el("div", { className: "tip" });
+    bTip.hidden = true;
+    document.body.append(bTip);
+    const tipOn = (ev, lines) => {
+      bTip.replaceChildren(el("strong", { textContent: lines[0] }), ...lines.slice(1).map((l) => el("div", { textContent: l })));
+      bTip.hidden = false;
+      bTip.style.left = Math.max(8, Math.min(ev.clientX + 14, innerWidth - bTip.offsetWidth - 8)) + "px";
+      bTip.style.top = Math.max(8, ev.clientY - bTip.offsetHeight - 12) + "px";
+    };
+    const tipOff = () => (bTip.hidden = true);
+    const short = (u) => (u.length > 64 ? u.slice(0, 61) + "…" : u);
+    const openRow = (s) => {
+      bOpen.add(s.url);
+      $("batch-filter").value = "";
+      $("b-search").value = "";
+      renderBatch();
+      const row = [...document.querySelectorAll("#batch-table tr.b-row")].find((r) => r.dataset.url === s.url);
+      if (row) row.scrollIntoView({ block: "center", behavior: S.hareket === "az" ? "auto" : "smooth" });
+    };
+    const dot = (svg, s, cx, cy, r, lines) => {
+      const c = sv("circle", { cx, cy, r, class: "b-dot", "data-level": s.duzey });
+      const hit = sv("circle", { cx, cy, r: Math.max(r + 5, 10), fill: "transparent", class: "b-hit", tabindex: 0, role: "button", "aria-label": s.url + ", " + lines[1] });
+      hit.addEventListener("mousemove", (ev) => tipOn(ev, lines));
+      hit.addEventListener("mouseleave", tipOff);
+      hit.addEventListener("click", () => openRow(s));
+      hit.addEventListener("keydown", (ev) => (ev.key === "Enter" || ev.key === " ") && (ev.preventDefault(), openRow(s)));
+      svg.append(c, hit);
+    };
+    const stripChart = (ok, t) => {
+      const W = 860, H = 210, m = { l: 20, r: 20, t: 38, b: 40 }, pw = W - m.l - m.r, ph = H - m.t - m.b, X = (v) => m.l + (v / 100) * pw;
+      const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", "aria-label": "Adreslerin risk puanına göre dağılımı" });
+      for (const [lv, a, b] of [["dusuk", 0, t.orta], ["orta", t.orta, t.yuksek], ["yuksek", t.yuksek, 100]])
+        svg.append(sv("rect", { x: X(a), y: m.t, width: Math.max(0, X(b) - X(a)), height: ph, class: "b-band", "data-level": lv }));
+      const close = t.yuksek - t.orta < 24;
+      for (const [v, name, anchor] of [[t.orta, "Orta risk eşiği", close ? "end" : "middle"], [t.yuksek, "Yüksek risk eşiği", close ? "start" : t.yuksek > 88 ? "end" : "middle"]])
+        svg.append(sv("line", { x1: X(v), x2: X(v), y1: m.t - 6, y2: m.t + ph, class: "ref" }), sv("text", { x: X(v), y: m.t - 13, class: "tick", "text-anchor": anchor }, name + " " + tr(v, 1)));
+      const step = 13, bins = new Map(), placed = [];
+      for (const s of [...ok].sort((a, b) => a.risk_puani - b.risk_puani)) {
+        const i = Math.round((X(s.risk_puani) - m.l) / step), k = bins.get(i) || 0;
+        bins.set(i, k + 1);
+        placed.push([s, m.l + i * step, k]);
+      }
+      const maxStack = Math.max(...bins.values()), dy = Math.min(step, (ph - 8) / maxStack), r = Math.max(2.5, Math.min(5, dy / 2 - 0.4));
+      for (const [s, cx, k] of placed)
+        dot(svg, s, Math.max(m.l + r, Math.min(m.l + pw - r, cx)), m.t + ph - r - 3 - k * dy, r, [short(s.url), s.duzey_etiketi + ", puan " + tr(s.risk_puani, 1), "Ayrıntı için tıklayın"]);
+      for (const v of [0, 25, 50, 75, 100]) svg.append(sv("text", { x: X(v), y: m.t + ph + 17, class: "tick", "text-anchor": v === 0 ? "start" : v === 100 ? "end" : "middle" }, String(v)));
+      svg.append(sv("line", { x1: m.l, x2: m.l + pw, y1: m.t + ph, y2: m.t + ph, class: "axis" }), sv("text", { x: m.l + pw / 2, y: H - 3, class: "axis-title", "text-anchor": "middle" }, "Risk puanı"));
+      return svg;
+    };
+    const scatterChart = (pts) => {
+      const W = 420, H = 330, m = { l: 50, r: 18, t: 16, b: 46 }, pw = W - m.l - m.r, ph = H - m.t - m.b, X = (v) => m.l + (v / 100) * pw, Y = (v) => m.t + ph - (v / 100) * ph;
+      const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", "aria-label": "Özellik modeli ile dil modelinin puanları" });
+      for (const v of [0, 25, 50, 75, 100])
+        svg.append(sv("line", { x1: X(v), x2: X(v), y1: m.t, y2: m.t + ph, class: "grid" }), sv("line", { x1: m.l, x2: m.l + pw, y1: Y(v), y2: Y(v), class: "grid" }),
+          sv("text", { x: X(v), y: m.t + ph + 17, class: "tick", "text-anchor": "middle" }, String(v)), sv("text", { x: m.l - 8, y: Y(v) + 4, class: "tick", "text-anchor": "end" }, String(v)));
+      svg.append(sv("line", { x1: X(0), y1: Y(0), x2: X(100), y2: Y(100), class: "ref" }), sv("text", { x: X(58), y: Y(66), class: "tick", transform: `rotate(${-Math.atan2(ph, pw) * 180 / Math.PI} ${X(58)} ${Y(66)})`, "text-anchor": "middle" }, "iki model aynı puanı veriyor"));
+      svg.append(sv("text", { x: m.l + pw / 2, y: H - 4, class: "axis-title", "text-anchor": "middle" }, "Özellik modeli puanı"), sv("text", { x: 13, y: m.t + ph / 2, class: "axis-title", "text-anchor": "middle", transform: `rotate(-90 13 ${m.t + ph / 2})` }, "Dil modeli puanı"));
+      for (const s of pts) dot(svg, s, X(s.puan.ozellik_modeli), Y(s.puan.dil_modeli), 5, [short(s.url), "Özellik modeli " + tr(s.puan.ozellik_modeli, 1) + ", dil modeli " + tr(s.puan.dil_modeli, 1), "Sonuç " + tr(s.risk_puani, 1) + ", " + s.duzey_etiketi]);
+      return svg;
+    };
+    const findingBars = (ok) => {
+      const m = new Map();
+      for (const s of ok) for (const b of s.bulgular || []) if (b.siddet === "uyari" || b.siddet === "dikkat") m.set(b.baslik, { n: (m.get(b.baslik) || { n: 0 }).n + 1, sev: b.siddet });
+      const rows = [...m].sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+      if (!rows.length) return el("p", { className: "caption", textContent: "Listedeki adreslerde bilinen bir risk kalıbı saptanmadı." });
+      const max = rows[0][1].n;
+      return el("ul", { className: "b-bars" }, ...rows.map(([title, v]) => {
+        const fill = el("i");
+        fill.style.width = (100 * v.n) / max + "%";
+        const li = el("li", { title: v.n + " adreste, " + pct(v.n / ok.length, 0) }, el("span", { className: "b-bar-name" }, el("b", { className: "b-chip", textContent: SEV[v.sev] }), title), el("div", { className: "b-bar-track" }, fill), el("span", { className: "b-bar-n", textContent: v.n }));
+        li.dataset.sev = v.sev;
+        li.querySelector(".b-chip").dataset.sev = v.sev;
+        return li;
+      }));
+    };
+    const bCharts = (rows) => {
+      const ok = rows.filter((s) => s.gecerli), box = $("b-charts");
+      box.hidden = !ok.length;
+      if (!ok.length) return;
+      const t = thr(), fig = (title, body, cap) => el("figure", { className: "viz b-viz" }, el("h4", { textContent: title }), body, el("figcaption", { textContent: cap }));
+      const legend = el("div", { className: "b-legend" }, ...["yuksek", "orta", "belirsiz", "dusuk"].filter((lv) => ok.some((s) => s.duzey === lv)).map((lv) => {
+        const k = el("span", { textContent: LBL[lv] });
+        k.dataset.level = lv;
+        return k;
+      }));
+      const pts = ok.filter((s) => s.puan && typeof s.puan.dil_modeli === "number");
+      const pair = el("div", { className: "b-viz-pair" + (pts.length ? "" : " one") },
+        ...(pts.length ? [fig("İki model aynı şeyi mi söylüyor", scatterChart(pts), "Her nokta bir adres. Kesikli çizgiden uzaklaştıkça iki model ayrışıyor: sağ altta özellik modeli, sol üstte dil modeli daha riskli buluyor.")] : []),
+        fig("En sık görülen bulgular", findingBars(ok), "Kaç adreste görüldüğüne göre sıralı. Bir adreste birden çok bulgu olabilir."));
+      box.replaceChildren(legend, fig("Adresler puan ekseninde nerede duruyor", stripChart(ok, t), "Her nokta bir adres; aynı puandakiler üst üste dizilir. Renkli bölgeler düşük, orta ve yüksek risk aralıklarıdır. Bir noktaya tıklayınca o adresin ayrıntısı açılır."), pair);
+    };
+
     window.renderBatch = () => {
       if (batchRows !== bView) {                 // yeni liste geldi
         bRaw = batchRows;
@@ -381,6 +482,7 @@
       const count = (lv) => bView.filter((s) => s.gecerli && s.duzey === lv).length;
       $("batch-summary").replaceChildren(stat("Toplam", bView.length), stat("Yüksek risk", count("yuksek"), "yuksek"), stat("Orta risk", count("orta"), "orta"), stat("Belirsiz", count("belirsiz"), "belirsiz"), stat("Düşük risk", count("dusuk"), "dusuk"), stat("Geçersiz", bView.filter((s) => !s.gecerli).length));
       bInsight(bView);
+      bCharts(bView);
       const want = $("batch-filter").value, q = $("b-search").value.trim().toLocaleLowerCase("tr");
       const rows = bView.filter((s) => (!want || (s.gecerli ? s.duzey === want : want === "gecersiz")) && (!q || s.url.toLocaleLowerCase("tr").includes(q) || (s.kayitli_alan_adi || "").includes(q)));
       $("batch-empty").hidden = rows.length > 0;
