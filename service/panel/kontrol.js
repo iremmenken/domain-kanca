@@ -72,7 +72,8 @@
       const t = thr();
       if (!t.ozel || r.gecerli === false || r.duzey === "belirsiz" || typeof r.risk_puani !== "number") return r;
       let d = r.risk_puani > t.yuksek ? "yuksek" : r.risk_puani > t.orta ? "orta" : "dusuk";
-      if (d === "dusuk" && r.kural_korumasi) d = "orta";       // resmi kurum taklidi: eşik ne olursa olsun en az Orta
+      const rank = ["dusuk", "orta", "yuksek"];                // resmi kurum taklidi: eşik ne olursa olsun kuralın düzeyinden aşağı inmez
+      if (r.kural_duzeyi && rank.indexOf(d) < rank.indexOf(r.kural_duzeyi)) d = r.kural_duzeyi;
       return { ...r, duzey: d, duzey_etiketi: LBL[d], model_duzeyi: r.duzey_etiketi, kullanici_esikleri: { orta: t.orta, yuksek: t.yuksek } };
     };
 

@@ -20,6 +20,8 @@ LLM_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 
 PHISHTANK_URL = "http://data.phishtank.com/data/online-valid.csv"
 TRANCO_URL = "https://tranco-list.eu/top-1m.csv.zip"
+# T.C. Siber Güvenlik Başkanlığı (eski adıyla USOM) zararlı bağlantılar API'si
+USOM_API = "https://siberguvenlik.gov.tr/api/address/index"
 
 for _p in (DATA_RAW, DATA_PROCESSED, MODELS, RESULTS, REPORTS):
     _p.mkdir(parents=True, exist_ok=True)

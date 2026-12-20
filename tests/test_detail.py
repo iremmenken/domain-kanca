@@ -78,3 +78,7 @@ def test_official_imitation_guard():
     assert hit("https://www.wikipedia.org/wiki/Phishing") == []
     assert hit("http://e-devlet-mhrs.example.xyz/giris")               # hizmet adı başka alan adında
     assert hit("https://www.gov.uk/") == []                            # gov.uk gerçek bir son ektir
+    lv = lambda u: {b["koruma"] for b in detail.official_imitation(parse_url(u))}
+    assert lv("https://mhrs.gov.com/") == {"yuksek"} and lv("https://mhrs.gosv.tr/") == {"yuksek"}
+    assert lv("https://haber.gov.com/") == {"orta"} and lv("https://enabiz-giris.example.net/") == {"orta"}
+    assert hit("https://www.gow.com/") == [] and hit("https://go.tr/") == []   # benzerlik tek başına yetmez

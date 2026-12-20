@@ -133,6 +133,7 @@ class PredictResponse(BaseModel):
     en_etkili_ozellikler: list[Feature]
     notlar: list[str]
     kural_korumasi: bool = False
+    kural_duzeyi: str | None = None
     model_surumu: str
     sistem: str
     llm_kullanildi: bool
@@ -210,7 +211,7 @@ def batch(req: BatchRequest, request: Request):
             usage.record(r)
             out.append({"url": u, "gecerli": True, "risk_puani": r["risk_puani"], "duzey": r["duzey"],
                         "duzey_etiketi": r["duzey_etiketi"], "notlar": r["notlar"],
-                        "kayitli_alan_adi": r["parcalar"]["kayitli_alan_adi"], "neden": r["ozet"]["neden"], "kural_korumasi": r["kural_korumasi"]})
+                        "kayitli_alan_adi": r["parcalar"]["kayitli_alan_adi"], "neden": r["ozet"]["neden"], "kural_korumasi": r["kural_korumasi"], "kural_duzeyi": r["kural_duzeyi"]})
         except ValueError:
             usage.record(None)
             out.append({"url": u, "gecerli": False})

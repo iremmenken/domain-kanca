@@ -20,3 +20,4 @@ results/deneme/
 results/*.log
 # Ekran görüntüleri depoya alınmaz
 models/*.png
+/*.png

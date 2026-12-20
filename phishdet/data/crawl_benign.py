@@ -73,8 +73,9 @@ async def _one(session, sem, rank, dom, per_domain, rng):
     return []
 
 
-async def crawl(zip_path: Path, out_csv: Path, top_n: int, per_domain: int, concurrency: int) -> dict:
-    doms = read_tranco(zip_path, top_n)
+async def crawl(zip_path: Path, out_csv: Path, top_n: int, per_domain: int, concurrency: int,
+                doms: list[tuple[int, str]] | None = None, info_name: str = "benign_crawl.json") -> dict:
+    doms = doms if doms is not None else read_tranco(zip_path, top_n)
     rng = random.Random(SEED)
     sem = asyncio.Semaphore(concurrency)
     timeout = aiohttp.ClientTimeout(total=12, connect=6)
@@ -98,7 +99,7 @@ async def crawl(zip_path: Path, out_csv: Path, top_n: int, per_domain: int, conc
             w.writerow([*r, stamp])
     info = {"denenen_alan_adi": len(doms), "basarili_alan_adi": ok, "url_sayisi": len(set(rows)),
             "alan_adi_basina_en_fazla": per_domain, "toplama_zamani_utc": stamp}
-    (out_csv.parent / "benign_crawl.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_csv.parent / info_name).write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
     return info
 
 

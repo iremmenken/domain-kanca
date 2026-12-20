@@ -25,20 +25,42 @@ PUBLIC_SERVICES = {"mhrs": "mhrs.gov.tr", "enabiz": "enabiz.gov.tr", "edevlet": 
                    "ivd": "ivd.gib.gov.tr", "nvi": "nvi.gov.tr", "egm": "egm.gov.tr", "meb": "meb.gov.tr"}
 
 
+def _near(a: str, b: str) -> bool:
+    """Tek harf ekleme, silme veya değiştirme uzaklığında mı (a != b)."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    s, l = (a, b) if len(a) < len(b) else (b, a)
+    return any(l[:i] + l[i + 1:] == s for i in range(len(l)))
+
+
 def official_imitation(p: UrlParts) -> list[dict]:
-    """Resmi kurum taklidi kalıpları. Bu bulgular "kural koruması"nı tetikler (bkz. predictor.predict)."""
+    """Resmi kurum taklidi kalıpları. Bu bulgular "kural koruması"nı tetikler (bkz. predictor.predict).
+
+    Tek kalıp düzeyi en az Orta yapar. Kamu hizmeti adı ile sahte ya da benzetilmiş resmi uzantı birlikte
+    görülürse (mhrs.gov.com, mhrs.gosv.tr) düzey Yüksek olur: bu birleşimin masum bir açıklaması yoktur.
+    """
     if p.is_ip or any(p.suffix == s or p.suffix.endswith("." + s) for s in OFFICIAL_SUFFIXES):
         return []
     out, reg = [], p.registered_domain or p.host
-    if p.domain in OFFICIAL_LABELS:
-        out.append({"siddet": "uyari", "koruma": True, "baslik": "Alan adı resmi kurum uzantısını taklit ediyor",
+    labels = [x for part in decode_host(p.host).lower().split(".") for x in part.split("-")]
+    hit = next((s for s in PUBLIC_SERVICES if s in labels), None)
+    dom = deobfuscate(decode_host(p.domain)).lower()
+    fake = p.domain in OFFICIAL_LABELS
+    lookalike = not fake and bool(hit) and any(v == "gov" or _near(v, "gov") for v in {dom, *_leet_variants(dom)})
+    strong = "yuksek" if hit and (fake or lookalike) else "orta"
+    if fake:
+        out.append({"siddet": "uyari", "koruma": strong, "baslik": "Alan adı resmi kurum uzantısını taklit ediyor",
                     "aciklama": f"{reg} bir devlet veya kurum uzantısı değildir; herkesin satın alabileceği sıradan bir "
                                 f".{p.suffix} alan adıdır. Solundaki her şeyi alan adının sahibi dilediği gibi yazabilir. "
                                 "Türkiye'deki resmi adresler .gov.tr ile biter."})
-    labels = [x for part in decode_host(p.host).lower().split(".") for x in part.split("-")]
-    hit = next((s for s in PUBLIC_SERVICES if s in labels), None)
+    if lookalike:
+        out.append({"siddet": "uyari", "koruma": strong, "baslik": "Alan adı resmi uzantıya benzetilmiş",
+                    "aciklama": f"{reg} alan adı, resmi “gov” uzantısının bir harf farklı yazılmış halidir. "
+                                "Göz ucuyla bakınca .gov.tr gibi okunur, ama sıradan bir alan adıdır."})
     if hit:
-        out.append({"siddet": "uyari", "koruma": True, "baslik": "Bir kamu hizmetinin adı geçiyor ama adres resmi değil",
+        out.append({"siddet": "uyari", "koruma": strong, "baslik": "Bir kamu hizmetinin adı geçiyor ama adres resmi değil",
                     "aciklama": f"Adreste “{hit}” adı var. Bu hizmetin resmi adresi {PUBLIC_SERVICES[hit]}; "
                                 f"bu bağlantı ise {reg} alan adına gidiyor."})
     return out
