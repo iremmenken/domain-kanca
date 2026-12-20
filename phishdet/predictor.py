@@ -130,13 +130,19 @@ class Predictor:
                          "adrese aittir; bu yüzden düzey Belirsiz olarak gösterilir.")
         from . import detail as d
         found = d.findings(parts, feats)
+        guards = [b for b in found if b.get("koruma")]
+        if level == "dusuk" and guards:
+            # Kural koruması: model puanı düşük olsa da resmi kurum taklidi kalıbı düzeyi en az Orta yapar.
+            level = "orta"
+            notes.append("Model puanı düşük, ancak adres resmi bir kurumu taklit eden bir kalıp taşıyor. Bu yüzden düzey, "
+                         "puandan bağımsız olarak Orta risk gösterilir.")
         risky = [b for b in found if b["siddet"] in ("uyari", "dikkat")]
         summary = {"neden": risky[0]["baslik"] if risky else None,
                    "uyari": sum(b["siddet"] == "uyari" for b in found),
                    "dikkat": sum(b["siddet"] == "dikkat" for b in found)}
         res = {"ozet": summary, "risk_puani": round(100 * s, 1), "duzey": level, "duzey_etiketi": LEVELS[level],
                "en_etkili_ozellikler": self.explainer.top(x) if explain else [],
-               "notlar": notes, "model_surumu": self.version, "sistem": self.system, "llm_kullanildi": used_llm,
+               "notlar": notes, "kural_korumasi": bool(guards), "model_surumu": self.version, "sistem": self.system, "llm_kullanildi": used_llm,
                # adresin bölümleri: panel, gerçek (kayıtlı) alan adını vurgulamak için kullanır
                "parcalar": {"sema": parts.scheme, "alt_alan_adi": parts.subdomain,
                             "kayitli_alan_adi": parts.registered_domain or parts.host,

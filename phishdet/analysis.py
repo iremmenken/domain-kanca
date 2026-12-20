@@ -147,6 +147,20 @@ def agreement(y, f, l, tf, tl):
     return out
 
 
+def guard_effect(sets, scores, pm, t_med, t_high):
+    """Kural korumasının (resmi kurum taklidi -> en az Orta risk) test kümelerindeki etkisi."""
+    out = {}
+    for k in ("test", "temporal_test"):
+        y, s = sets[k]["y"], scores[k][pm].astype(float)
+        hit = np.array([bool(detail.official_imitation(parse_url(u))) for u in sets[k]["urls"]])
+        row = {}
+        for name, m in (("oltalama", y == 1), ("mesru", y == 0)):
+            row[name] = {"toplam": int(m.sum()), "kurala_uyan": int((hit & m).sum()), "dusukten_ortaya_cikan": int((hit & m & (s <= t_med)).sum()),
+                         "orta_ustu_oran_once": float((s[m] > t_med).mean()), "orta_ustu_oran_sonra": float(((s > t_med) | hit)[m].mean())}
+        out[k] = row
+    return out
+
+
 def ablation_and_learning(version: str, meta: dict, sets: dict, log_=log):
     train = load_split(version, "train")
     urls, y, groups = train["url"].tolist(), train["label"].to_numpy(), train["registered_domain"].to_numpy()
@@ -216,6 +230,7 @@ def main(model_version: str):
            "kalibrasyon": {m: calibration(y, scores["test"][m].astype(float)) for m in dict.fromkeys((pm, best_feat, "lr")) if m in scores["test"]},
            "dilimler": slices(y, s, t_high, X_test),
            "hatalar": error_examples(sets["test"]["urls"], y, s, t_high),
+           "kural_korumasi": guard_effect(sets, scores, pm, thr[pm]["orta"], t_high),
            "model_uyumu": agreement(y, scores["test"][best_feat], scores["test"]["llm_emb_adv"], thr[best_feat]["yuksek"],
                                     thr["llm_emb_adv"]["yuksek"]) if has_llm else None,
            "ozellik_grubu_cikarma": {"model": "gb_adv ile aynı ayarlar", "gruplar": abl},

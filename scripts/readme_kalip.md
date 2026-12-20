@@ -308,6 +308,26 @@ Her tahminde dört katman açıklama üretilir:
 4. **Puanın oluşumu.** Özellik modelinin puanı, dil modelinin puanı, birleşik sonuç ve eşiğe uzaklık; iki model
    birbirinden çok farklı puan verdiyse bu ayrıca belirtilir.
 
+### Kural koruması: resmi kurum taklidi
+
+Model yalnızca eğitim verisinde gördüğü kalıpları öğrenir. Eğitim verisi ağırlıklı olarak uluslararası
+kampanyalardan oluştuğu için `mhrs.gov.com` gibi bir adres (gerçeği `mhrs.gov.tr`) modelden çok düşük puan alır.
+Bu açığı kapatmak için modelin dışında, açıkça görülebilen bir kural çalışır (`phishdet/detail.py`,
+`official_imitation`):
+
+- Kayıtlı alan adının etiketi resmi bir uzantıya benziyorsa (`gov.com`, `edu.net` gibi) veya
+- adreste bir kamu hizmetinin adı geçiyor (MHRS, e-Nabız, e-Devlet, UYAP, e-Okul, ÖSYM, SGK, GİB, NVİ, EGM, MEB)
+  ama adres resmi bir uzantıyla bitmiyorsa
+
+uyarı bulgusu üretilir ve model puanı düşük olsa bile düzey **en az Orta risk** gösterilir. Puan değiştirilmez;
+panelde ve API yanıtında (`kural_korumasi`) kuralın devreye girdiği açıkça belirtilir.
+
+Bu kuralın test verisindeki etkisi ölçülmüştür: normal testteki {{kk_mesru}} meşru adresin {{kk_mesru_uyan}} tanesi,
+{{kk_olta}} oltalama adresinin {{kk_olta_uyan}} tanesi kurala uymaktadır (zamansal testte {{kk_zaman_uyan}} oltalama adresi).
+Yani kural, ölçülen yanlış alarm oranını değiştirmemektedir; ancak test verisinde bu türden örnek bulunmadığı için
+**yararı da ölçülememiştir**. Kural, verinin kapsamadığı bilinen bir saldırı kalıbına karşı elle eklenmiş bir
+güvencedir ve yalnızca listesindeki kurumları tanır.
+
 Ortalama mutlak SHAP değerine göre en etkili on özellik:
 
 {{shap}}
@@ -434,7 +454,8 @@ Yanıtın başlıca alanları:
 | `parcalar` | Şema, alt alan adı, kayıtlı alan adı, kapı, yol, sorgu, IP olup olmadığı |
 | `ozet` | Başlıca neden ve bulguların şiddete göre sayısı |
 | `en_etkili_ozellikler` | En etkili üç özellik: açıklama, değer, katkı, yön |
-| `notlar` | Kısaltılmış bağlantı gibi durumlar için açıklama |
+| `notlar` | Kısaltılmış bağlantı veya kural koruması gibi durumlar için açıklama |
+| `kural_korumasi` | Resmi kurum taklidi kuralının devreye girip girmediği |
 | `llm_kullanildi`, `gecikme_ms`, `sistem` | Dil modelinin çağrılıp çağrılmadığı, süre, çalışan sistem |
 | `ayrinti` | Adres çözümlemesi, bulgular, puanın oluşumu, tüm özellikler, öneriler |
 
@@ -602,7 +623,9 @@ oltalama-tespit/
   oltalamanın kendisinden çok veri toplama biçimini yansıtıyor olabilir.
 - **Veri tek bir güne ait.** Oltalama kalıpları zamanla değişir; modelin düzenli olarak yeniden eğitilmesi gerekir.
 - **Gecikme GPU ile ölçülmüştür.** GPU'suz ortamda dil modeli kullanan istekler hedefin üzerindedir.
-- **Dil.** Marka ve kelime sözlükleri ağırlıklı olarak İngilizce ve uluslararası markalardan oluşur.
+- **Dil ve bölge.** Marka ve kelime sözlükleri ağırlıklı olarak İngilizce ve uluslararası markalardan oluşur;
+  eğitim verisinde Türkiye'ye özgü kampanyalar azdır. Türkiye'deki kamu hizmetlerinin taklidi model tarafından
+  değil, elle yazılmış ve yararı ölçülememiş bir kuralla yakalanır (bölüm 10).
 
 ## 22. Gelecek çalışmalar
 

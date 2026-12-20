@@ -3656,6 +3656,40 @@
    ]
   }
  },
+ "kural_korumasi": {
+  "test": {
+   "oltalama": {
+    "toplam": 2677,
+    "kurala_uyan": 0,
+    "dusukten_ortaya_cikan": 0,
+    "orta_ustu_oran_once": 0.9376167351512887,
+    "orta_ustu_oran_sonra": 0.9376167351512887
+   },
+   "mesru": {
+    "toplam": 7214,
+    "kurala_uyan": 0,
+    "dusukten_ortaya_cikan": 0,
+    "orta_ustu_oran_once": 0.039645134460770726,
+    "orta_ustu_oran_sonra": 0.039645134460770726
+   }
+  },
+  "temporal_test": {
+   "oltalama": {
+    "toplam": 2250,
+    "kurala_uyan": 0,
+    "dusukten_ortaya_cikan": 0,
+    "orta_ustu_oran_once": 0.9275555555555556,
+    "orta_ustu_oran_sonra": 0.9275555555555556
+   },
+   "mesru": {
+    "toplam": 7214,
+    "kurala_uyan": 0,
+    "dusukten_ortaya_cikan": 0,
+    "orta_ustu_oran_once": 0.039645134460770726,
+    "orta_ustu_oran_sonra": 0.039645134460770726
+   }
+  }
+ },
  "model_uyumu": {
   "oltalama": {
    "ikisi_de_oltalama": 1858,

@@ -15,6 +15,35 @@ from .urls import UrlParts
 SEVERITIES = ("uyari", "dikkat", "bilgi", "olumlu")
 
 
+# Resmi kurum uzantısına benzeyen etiketler: "gov.com" bir devlet uzantısı değil, herkesin alabileceği bir .com adıdır.
+OFFICIAL_LABELS = frozenset({"gov", "govt", "gouv", "gob", "edu", "mil", "k12", "bel", "pol", "tsk", "devlet"})
+OFFICIAL_SUFFIXES = ("gov.tr", "edu.tr", "k12.tr", "bel.tr", "pol.tr", "tsk.tr", "mil.tr")
+# Türkiye'de sık taklit edilen kamu hizmetleri ve resmi adresleri. Model özelliklerine dahil değildir;
+# yalnızca bulgu ve kural koruması için kullanılır.
+PUBLIC_SERVICES = {"mhrs": "mhrs.gov.tr", "enabiz": "enabiz.gov.tr", "edevlet": "turkiye.gov.tr", "uyap": "uyap.gov.tr",
+                   "eokul": "e-okul.meb.gov.tr", "osym": "osym.gov.tr", "sgk": "sgk.gov.tr", "gib": "gib.gov.tr",
+                   "ivd": "ivd.gib.gov.tr", "nvi": "nvi.gov.tr", "egm": "egm.gov.tr", "meb": "meb.gov.tr"}
+
+
+def official_imitation(p: UrlParts) -> list[dict]:
+    """Resmi kurum taklidi kalıpları. Bu bulgular "kural koruması"nı tetikler (bkz. predictor.predict)."""
+    if p.is_ip or any(p.suffix == s or p.suffix.endswith("." + s) for s in OFFICIAL_SUFFIXES):
+        return []
+    out, reg = [], p.registered_domain or p.host
+    if p.domain in OFFICIAL_LABELS:
+        out.append({"siddet": "uyari", "koruma": True, "baslik": "Alan adı resmi kurum uzantısını taklit ediyor",
+                    "aciklama": f"{reg} bir devlet veya kurum uzantısı değildir; herkesin satın alabileceği sıradan bir "
+                                f".{p.suffix} alan adıdır. Solundaki her şeyi alan adının sahibi dilediği gibi yazabilir. "
+                                "Türkiye'deki resmi adresler .gov.tr ile biter."})
+    labels = [x for part in decode_host(p.host).lower().split(".") for x in part.split("-")]
+    hit = next((s for s in PUBLIC_SERVICES if s in labels), None)
+    if hit:
+        out.append({"siddet": "uyari", "koruma": True, "baslik": "Bir kamu hizmetinin adı geçiyor ama adres resmi değil",
+                    "aciklama": f"Adreste “{hit}” adı var. Bu hizmetin resmi adresi {PUBLIC_SERVICES[hit]}; "
+                                f"bu bağlantı ise {reg} alan adına gidiyor."})
+    return out
+
+
 def _matches(tokens, vocab) -> list[str]:
     """features._count_keywords ile aynı eşleşme kuralı; sayı yerine eşleşen kelimeleri döndürür."""
     out = []
@@ -70,6 +99,7 @@ def findings(p: UrlParts, f: dict[str, float]) -> list[dict]:
         add("uyari", "Alan adı yerine IP adresi kullanılıyor",
             f"Adres doğrudan {reg} numarasına gidiyor. Tanınan kurumlar bağlantılarında alan adı kullanır; "
             "IP adresi, kimin sitesi olduğunu gizlemenin yaygın bir yoludur.")
+    out.extend(official_imitation(p))
     dom_norm = deobfuscate(decode_host(p.domain))
     imitated = sorted({v for v in _leet_variants(dom_norm) if v in BRANDS and p.domain not in BRANDS})
     if imitated:

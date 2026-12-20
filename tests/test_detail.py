@@ -67,3 +67,14 @@ def test_analysis_helpers():
     h = an.histogram(y, s)
     assert sum(h["oltalama"]) == 50 and sum(h["mesru"]) == 50
     assert sorted(sum(an.GROUPS.values(), [])) == sorted(an.FEATURE_NAMES)
+
+
+def test_official_imitation_guard():
+    from phishdet import detail
+    from phishdet.urls import parse_url
+    hit = lambda u: [b["baslik"] for b in detail.official_imitation(parse_url(u))]
+    assert len(hit("https://mhrs.gov.com/")) == 2                      # sahte uzantı + kamu hizmeti adı
+    assert hit("https://mhrs.gov.tr/vatandas") == []                   # resmi adres
+    assert hit("https://www.wikipedia.org/wiki/Phishing") == []
+    assert hit("http://e-devlet-mhrs.example.xyz/giris")               # hizmet adı başka alan adında
+    assert hit("https://www.gov.uk/") == []                            # gov.uk gerçek bir son ektir

@@ -18,3 +18,5 @@ results/*/scores.joblib
 models/deneme/
 results/deneme/
 results/*.log
+# Ekran görüntüleri depoya alınmaz
+models/*.png
