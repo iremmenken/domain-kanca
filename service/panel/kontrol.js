@@ -383,7 +383,7 @@
       $("b-search").value = "";
       renderBatch();
       const row = [...document.querySelectorAll("#batch-table tr.b-row")].find((r) => r.dataset.url === s.url);
-      if (row) row.scrollIntoView({ block: "center", behavior: S.hareket === "az" ? "auto" : "smooth" });
+      if (row) row.scrollIntoView({ block: "center", behavior: S.hareket ? "smooth" : "auto" });
     };
     const dot = (svg, s, cx, cy, r, lines) => {
       const c = sv("circle", { cx, cy, r, class: "b-dot", "data-level": s.duzey });

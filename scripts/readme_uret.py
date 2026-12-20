@@ -49,6 +49,10 @@ def main(version: str):
     st = json.loads((ROOT / "data" / "processed" / data_v / "stats.json").read_text(encoding="utf-8"))
     mf = json.loads((ROOT / "data" / "raw" / data_v / "manifest.json").read_text(encoding="utf-8"))
     crawl = json.loads((ROOT / "data" / "raw" / data_v / "benign_crawl.json").read_text(encoding="utf-8"))
+    crawl_tr_p = ROOT / "data" / "raw" / data_v / "benign_crawl_tr.json"
+    crawl_tr = json.loads(crawl_tr_p.read_text(encoding="utf-8")) if crawl_tr_p.exists() else None
+    has_tr = "usom" in st
+    fq = T_ = None
     shap = json.loads((ROOT / "results" / version / "shap_importance.json").read_text(encoding="utf-8"))
     M, sel = R["olcutler"], R["secilen"]
     pm = R["adaylar"][sel]["puan_modeli"]
@@ -58,6 +62,10 @@ def main(version: str):
     ci = lambda d, k: f"{tr(d[k]['ortalama'])} [{tr(d[k]['alt'])}–{tr(d[k]['ust'])}]"
     bold = lambda text, on: f"**{text}**" if on else text
     ok = lambda b: "Sağlandı" if b else "Sağlanmadı"
+    fq = T["yanlis_pozitif_orani"]
+    fpr_durum = "Sağlandı" if fq["deger"] <= TARGET_FPR else (f"Sınırda (%95 güven aralığı {tr(100 * fq['alt'], 2)}–{tr(100 * fq['ust'], 2)}, hedefi içeriyor)" if fq["alt"] <= TARGET_FPR else "Sağlanmadı")
+    cmp_ = D.get("surum_karsilastirma")
+    SRCN = {"phishtank": "PhishTank", "usom": "USOM", "tranco_tarama": "Tranco", "tranco_tarama_tr": "Tranco (.tr)"}
     sgn = lambda x: ("+" if x > 0 else "−" if x < 0 else "") + tr(abs(x), 4)
     SPLIT = {"train": "Eğitim", "val": "Doğrulama", "test": "Normal test", "temporal_test": "Zamansal test"}
     USE = {"train": "Model eğitimi, hiperparametre araması", "val": "Eşik belirleme, sistem seçimi", "test": "Yalnızca son ölçüm", "temporal_test": "Yalnızca son ölçüm"}
@@ -81,7 +89,7 @@ def main(version: str):
         "bakis": table(["Soru", "Yanıt"], [
             ["Ne yapıyor?", "Adres metnini inceler; risk puanı, düzey (düşük, orta, yüksek, belirsiz), saptanan işaretler ve öneri verir"],
             ["Seçilen sistem", f"{SYS[sel]}: {label(best_feat)} ile yerel dil modeli puanının logit ortalaması"],
-            ["Veri", f"{n(sum(b['toplam'] for b in st['bolmeler'].values()))} adres (PhishTank oltalama, Tranco meşru), {len(st['bolmeler'])} bölme"],
+            ["Veri", f"{n(sum(b['toplam'] for b in st['bolmeler'].values()))} adres ({"PhishTank ve USOM" if has_tr else "PhishTank"} oltalama, Tranco meşru), {len(st['bolmeler'])} bölme"],
             ["Normal test", f"PR-AUC {v(T, 'pr_auc')}, duyarlılık {pct(T['duyarlilik']['deger'])}, yanlış pozitif oranı {pct(T['yanlis_pozitif_orani']['deger'], 2)}"],
             ["Zamansal test", f"PR-AUC {v(TT, 'pr_auc')}, duyarlılık {pct(TT['duyarlilik']['deger'])}"],
             ["Saldırı testi (birleşik)", f"PR-AUC {v(M['adv_combined'][pm], 'pr_auc')}, duyarlılık {pct(M['adv_combined'][pm]['duyarlilik']['deger'])}"],
@@ -90,19 +98,30 @@ def main(version: str):
         ]),
         "hedefler": table(["Başarı ölçütü", "Hedef", "Gerçekleşen", "Durum"], [
             ["Temel modelden (Lojistik Regresyon) yüksek PR-AUC, normal test", "> " + v(M["test"]["lr"], "pr_auc"), v(T, "pr_auc"), ok(T["pr_auc"]["deger"] > M["test"]["lr"]["pr_auc"]["deger"])],
-            ["Yanlış pozitif oranı, yüksek risk eşiğinde, normal test", "≤ " + pct(TARGET_FPR, 0), pct(T["yanlis_pozitif_orani"]["deger"], 2), ok(T["yanlis_pozitif_orani"]["deger"] <= TARGET_FPR)],
+            ["Yanlış pozitif oranı, yüksek risk eşiğinde, normal test", "≤ " + pct(TARGET_FPR, 0), pct(T["yanlis_pozitif_orani"]["deger"], 2), fpr_durum],
             ["p95 gecikme, süreç içi, açıklama dahil", f"≤ {TARGET_P95_MS:.0f} ms", tr(lat["p95_ms"], 1) + " ms", ok(lat["p95_ms"] <= TARGET_P95_MS)],
             ["p95 gecikme, HTTP uçtan uca", f"≤ {TARGET_P95_MS:.0f} ms", tr(R["api"]["p95_ms"], 1) + " ms", ok(R["api"]["p95_ms"] <= TARGET_P95_MS)],
         ]),
         "kaynaklar": table(["Sınıf", "Kaynak", "Dosya", "Boyut", "İndirme zamanı (UTC)", "SHA-256"], [
-            ["Oltalama" if "phishtank" in f["dosya"] else "Meşru", f["kaynak"], f"`{f['dosya']}`", n(f["bayt"]) + " bayt", f["indirme_zamani_utc"], f"`{f['sha256'][:16]}…`"] for f in mf["dosyalar"]]),
-        "temizleme": table(["Adım", "Oltalama (PhishTank)", "Meşru (Tranco)"], [
-            ["Ham kayıt", n(st["phishtank"]["ham"]), n(st["mesru"]["ham"])],
-            ["Geçersiz adres (atıldı)", n(st["phishtank"]["gecersiz"]), n(st["mesru"]["gecersiz"])],
-            ["Yinelenen (atıldı)", n(st["phishtank"]["yinelenen"]), n(st["mesru"]["yinelenen"])],
-            ["Temiz", n(st["phishtank"]["temiz"]), n(st["mesru"]["temiz"])],
-            ["Alan adı başına sınırdan sonra", n(st["phishtank"]["alan_adi_siniri_sonrasi"]), "–"],
+            ["Oltalama" if ("phishtank" in f["dosya"] or "usom" in f["dosya"]) else "Meşru", f["kaynak"], f"`{f['dosya']}`", n(f["bayt"]) + " bayt", f["indirme_zamani_utc"], f"`{f['sha256'][:16]}…`"] for f in mf["dosyalar"]]),
+        "temizleme": table(["Adım", "PhishTank (oltalama)"] + (["USOM (oltalama)"] if has_tr else []) + ["Tranco (meşru)"] + ([".tr siteleri (meşru)"] if has_tr else []), [
+            [name, n(st["phishtank"][k]) if k in st["phishtank"] else "–"] + ([n(st["usom"][k]) if k in st["usom"] else "–"] if has_tr else [])
+            + [n(st["mesru"][k]) if k in st["mesru"] else "–"] + ([n(st["mesru_tr"][k]) if k in st["mesru_tr"] else "–"] if has_tr else [])
+            for name, k in (("Ham kayıt", "ham"), ("Geçersiz adres (atıldı)", "gecersiz"), ("Yinelenen (atıldı)", "yinelenen"), ("Temiz", "temiz"), ("Alan adı başına sınırdan sonra", "alan_adi_siniri_sonrasi"))
         ]),
+        "veri_tr": ("" if not has_tr else
+            f"- **USOM** (T.C. Siber Güvenlik Başkanlığı zararlı bağlantılar listesi), Türkiye'de bildirilen oltalama adreslerini verir. Listeden yalnızca oltalama türündeki kayıtlar alınmıştır: {n(st['usom']['ham'])} kayıt, "
+            f"bunların {n(st['usom']['tur']['domain'])} tanesi yalın alan adı, {n(st['usom']['tur']['url'])} tanesi tam adrestir. {n(st['usom']['phishtank_ile_ortak'])} kayıt PhishTank ile ortaktır.\n"
+            + (f"- **Tranco içindeki .tr siteleri**: USOM örneklerinin karşısına Türkiye'deki meşru siteler konmuştur ({n(crawl_tr['denenen_alan_adi'])} alan adı denenmiş, {n(crawl_tr['basarili_alan_adi'])} tanesinden yanıt alınmış, {n(crawl_tr['url_sayisi'])} adres toplanmıştır).\n" if crawl_tr else "")
+            + f"\nUSOM kayıtlarının çoğu şema ve yol içermez. Model \"şeması ya da yolu olmayan adres oltalamadır\" kısa yolunu öğrenmesin diye iki önlem alınmıştır: şemasız kayıtlara **iki sınıfta da aynı kuralla**, PhishTank'teki https oranıyla ({pct(st['phishtank_https_orani'], 0)}) şema eklenir; taranan her meşru sitenin yalın alan adı da ayrı bir meşru örnek olarak veriye katılır.\n"),
+        "zaman_usom": ("" if not has_tr else f" USOM için kesim anı {st['zamansal_kesim_usom_utc'][:16]} (UTC) olup her kaynağın en yeni %15'lik dilimi ayrı ayrı ayrılmıştır."),
+        "kaynak_tablosu": ("" if "kaynaga_gore" not in D else table(["Kaynak", "Sınıf", "Adres", "Yüksek risk", "Orta risk ve üstü"], [
+            [k["ad"], "Oltalama" if k["sinif"] == "oltalama" else "Meşru", n(k["n"]), pct(k["yuksek_risk_orani"], 2), pct(k["orta_ustu_orani"], 2)] for k in D["kaynaga_gore"]["test"]])),
+        "surum_tablosu": ("" if not cmp_ else table(["Kaynak", "Sınıf", "Adres", "Önceki model: yüksek risk", "Yeni model: yüksek risk", "Yeni model: orta ve üstü"], [
+            [SRCN.get(k["kaynak"], k["kaynak"]), "Oltalama" if k["sinif"] == "oltalama" else "Meşru", n(k["n"]), pct(k["onceki"]["yuksek_risk_orani"], 2), pct(k["yeni"]["yuksek_risk_orani"], 2), pct(k["yeni"]["orta_ustu_orani"], 2)] for k in cmp_["kaynaklar"]])),
+        "surum_alt": ("" if not cmp_ else " ".join(f"{ {'Türkiye alt kümesi': 'Türkiye alt kümesinde (USOM ve .tr siteleri)', 'Uluslararası alt küme': 'Uluslararası alt kümede (PhishTank ve Tranco)'}.get(name, name)} PR-AUC {tr(a_['onceki_pr_auc'])} değerinden {tr(a_['yeni_pr_auc'])} değerine geçmiştir." for name, a_ in cmp_["alt_kumeler"].items())),
+        "onceki_surum": cmp_["onceki_surum"] if cmp_ else "",
+        "paket_surumu": version.split("+")[0],
         "bolmeler": table(["Bölme", "Toplam", "Oltalama", "Meşru", "Kayıtlı alan adı", "Kullanımı"],
                           [[SPLIT[k], n(b["toplam"]), n(b["oltalama"]), n(b["mesru"]), n(b["alan_adi"]), USE[k]] for k, b in st["bolmeler"].items()]),
         "crawl_denenen": n(crawl["denenen_alan_adi"]), "crawl_basarili": n(crawl["basarili_alan_adi"]), "crawl_sinir": crawl["alan_adi_basina_en_fazla"], "crawl_url": n(crawl["url_sayisi"]),

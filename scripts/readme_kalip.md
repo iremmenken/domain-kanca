@@ -73,7 +73,7 @@ gözetilmiştir:
 ```mermaid
 flowchart LR
   subgraph VH[Veri hattı]
-    PT[PhishTank: oltalama adresleri] --> PR[Temizleme ve alan adı gruplu bölme]
+    PT[PhishTank ve USOM: oltalama adresleri] --> PR[Temizleme ve alan adı gruplu bölme]
     TR[Tranco: meşru alan adları] --> CR[Ana sayfalardan tam adres toplama] --> PR
   end
   PR --> FE[Özellik çıkarımı]
@@ -130,7 +130,7 @@ Bir adres denetlenirken izlenen yol:
 
 - **PhishTank**, topluluk tarafından doğrulanmış ve bildirim anında çevrimiçi olan oltalama adreslerini verir.
 - **Tranco**, en çok ziyaret edilen sitelerin araştırma amaçlı sıralamasıdır ve yalnızca alan adı içerir.
-
+{{veri_tr}}
 Meşru sınıfı yalnızca alan adlarından kurmak ciddi bir yanlılık üretir: oltalama örneklerinin hepsinde yol ve
 sorgu varken meşru örneklerde hiç olmaz ve model "yolu olan adres oltalamadır" kısa yolunu öğrenir. Bunu
 önlemek için `phishdet/data/crawl_benign.py` Tranco'daki sitelerin ana sayfalarına birer istek atar ve aynı
@@ -153,7 +153,7 @@ alan adının kalıbına boğmasın diye alan adı başına örnek sayısı sın
   görmemiştir. Bu yapılmazsa aynı sitenin farklı sayfaları eğitim ve teste dağılır ve başarı olduğundan yüksek ölçülür.
 - **Zamansal test.** PhishTank'e {{zaman_kesim}} (UTC) anından sonra bildirilen {{zaman_toplam}} oltalama
   kaydından, alan adı eğitimde hiç görülmemiş {{zaman_gorulmemis}} tanesi ayrılmıştır. Bu küme, modelin
-  kendisinden sonra ortaya çıkan saldırılardaki başarısını ölçer.
+  kendisinden sonra ortaya çıkan saldırılardaki başarısını ölçer.{{zaman_usom}}
 - Rastgelelik gerektiren bütün adımlar sabit tohumla ({{tohum}}) çalışır.
 
 ## 4. Özellik çıkarımı
@@ -261,6 +261,24 @@ HTTP üzerinden uçtan uca ({{secilen_kucuk}}): ortanca {{api_ortanca}} ms, p95 
 
 Ayrıntılı tablolar, eğriler ve yorumlar: [`reports/deney_raporu.md`](reports/deney_raporu.md).
 
+### Kaynağa göre sonuçlar ve Türkiye verisinin etkisi
+
+Seçilen sistemin normal testteki sonuçları, adresin geldiği kaynağa göre:
+
+{{kaynak_tablosu}}
+
+Projenin ilk modeli (`{{onceki_surum}}`) yalnızca PhishTank ve Tranco verisiyle eğitilmişti ve `mhrs.gov.com` gibi
+Türkiye'ye özgü taklitlere çok düşük puan veriyordu. Eğitim verisine USOM kayıtları ve .tr uzantılı meşru siteler
+eklendikten sonra iki model, yeni test kümesinden kaynak başına en çok 1.500 adres üzerinde karşılaştırılmıştır:
+
+{{surum_tablosu}}
+
+{{surum_alt}}
+
+Okurken dikkat: USOM kayıtlarının çoğu yalın alan adıdır, yani model bu kaynaktan yol ve sorgu kalıbı değil alan adı
+kalıbı öğrenmiştir. Önceki modelin eğitiminde bu kaynaktan hiç örnek olmadığı için farkın bir bölümü, kaynağın yazım
+alışkanlıklarının öğrenilmesinden gelir.
+
 ## 9. Derin analiz bulguları
 
 `python -m phishdet.analysis` test verisinde ek ölçümler yapar. Hiçbir eşik veya seçim kararı bu bulgulara göre
@@ -319,13 +337,15 @@ Bu açığı kapatmak için modelin dışında, açıkça görülebilen bir kura
 - adreste bir kamu hizmetinin adı geçiyor (MHRS, e-Nabız, e-Devlet, UYAP, e-Okul, ÖSYM, SGK, GİB, NVİ, EGM, MEB)
   ama adres resmi bir uzantıyla bitmiyorsa
 
-uyarı bulgusu üretilir ve model puanı düşük olsa bile düzey **en az Orta risk** gösterilir. Puan değiştirilmez;
+uyarı bulgusu üretilir ve model puanı düşük olsa bile düzey **en az Orta risk** gösterilir. İki kalıp birlikte
+görülürse (hizmet adı + taklit ya da benzetilmiş uzantı; örneğin `mhrs.gov.com`, `mhrs.gosv.tr`) düzey
+**Yüksek risk** olur. Puan değiştirilmez;
 panelde ve API yanıtında (`kural_korumasi`) kuralın devreye girdiği açıkça belirtilir.
 
 Bu kuralın test verisindeki etkisi ölçülmüştür: normal testteki {{kk_mesru}} meşru adresin {{kk_mesru_uyan}} tanesi,
 {{kk_olta}} oltalama adresinin {{kk_olta_uyan}} tanesi kurala uymaktadır (zamansal testte {{kk_zaman_uyan}} oltalama adresi).
-Yani kural, ölçülen yanlış alarm oranını değiştirmemektedir; ancak test verisinde bu türden örnek bulunmadığı için
-**yararı da ölçülememiştir**. Kural, verinin kapsamadığı bilinen bir saldırı kalıbına karşı elle eklenmiş bir
+Yani kural, ölçülen yanlış alarm oranını değiştirmemektedir; ancak test verisinde bu türden örnek çok az olduğu için
+**yararı da güvenilir biçimde ölçülememiştir**. Kural, verinin kapsamadığı bilinen bir saldırı kalıbına karşı elle eklenmiş bir
 güvencedir ve yalnızca listesindeki kurumları tanır.
 
 Ortalama mutlak SHAP değerine göre en etkili on özellik:
@@ -334,24 +354,161 @@ Ortalama mutlak SHAP değerine göre en etkili on özellik:
 
 ## 11. Kurulum
 
-Gereksinimler: Windows 10 veya 11, Python 3.12. Dil modeli için NVIDIA GPU önerilir; GPU yoksa CPU'da da
-çalışır, yalnızca daha yavaştır.
+Bu bölüm, depoyu ilk kez gören birinin sistemi sıfırdan çalıştırabilmesi için adım adım yazılmıştır. Komutlar
+Windows PowerShell içindir; Linux ve macOS farkları adımların altında verilmiştir. Depoda eğitilmiş modeller hazır
+geldiği için **yeniden eğitim gerekmez**; kurulum yaklaşık 10 dakika sürer (çoğu indirme süresidir).
+
+### 11.1 Gereksinimler
+
+| Gereksinim | Ayrıntı |
+|---|---|
+| İşletim sistemi | Windows 10/11 (geliştirme ortamı). Linux ve macOS'ta da çalışır. |
+| Python | **3.12** (64 bit). Başka sürümlerde kayıtlı modeller yüklenmeyebilir. |
+| Git | Depoyu indirmek için. |
+| Disk | Yaklaşık 6 GB (paketler ~4 GB, dil modeli ~1 GB, depo ~0,2 GB). |
+| Bellek | En az 8 GB RAM. |
+| Ekran kartı | İsteğe bağlı. NVIDIA GPU (en az 2 GB bellek, güncel sürücü) varsa dil modeli hızlı çalışır. GPU yoksa sistem CPU'da da çalışır. |
+| İnternet | Yalnızca kurulumda (paketler ve dil modeli). Sonrasında servis çevrimdışı çalışır. |
+
+Python kurulu mu, sürümü ne?
 
 ```powershell
-cd oltalama-tespit
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-# GPU'lu PyTorch (CUDA 12.4). GPU yoksa: .venv\Scripts\python -m pip install torch
-.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
+py -3.12 --version      # Python 3.12.x yazmalı
+git --version
 ```
 
-Dil modeli ilk kullanımda Hugging Face'ten indirilir (yaklaşık 1 GB). İndirme klasörünü proje içine almak için:
+Python yoksa <https://www.python.org/downloads/> adresinden 3.12 sürümünü kurun; kurulum penceresinde
+**"Add python.exe to PATH"** kutusunu işaretleyin. Git yoksa <https://git-scm.com/downloads> adresinden kurun.
+
+### 11.2 Depoyu indirme
+
+```powershell
+git clone https://github.com/iremmenken/domain-kanca.git
+cd domain-kanca
+```
+
+Git kullanmak istemeyenler GitHub sayfasındaki **Code > Download ZIP** ile indirip klasörü açabilir. Bundan sonraki
+bütün komutlar depo kökünde (içinde `baslat.bat` olan klasörde) çalıştırılır.
+
+### 11.3 Sanal ortam ve paketler
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install --upgrade pip
+.venv\Scripts\python -m pip install -r requirements-serve.txt
+```
+
+`requirements-serve.txt` servisi çalıştırmak için gereken paketleri **modellerin eğitildiği sürümlerle** kurar
+(kayıtlı modeller paket sürümüne duyarlıdır). Modelleri yeniden eğitmek, not defterlerini ya da testleri çalıştırmak
+istiyorsanız ek olarak:
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+PowerShell betik çalıştırmayı engellerse sanal ortamı etkinleştirmeye gerek yoktur; yukarıdaki gibi
+`.venv\Scripts\python` yolunu doğrudan kullanmak yeterlidir.
+
+Linux / macOS:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements-serve.txt
+```
+
+### 11.4 PyTorch (dil modeli için)
+
+Ekran kartınıza göre **yalnızca birini** kurun:
+
+```powershell
+# NVIDIA GPU varsa (CUDA 12.4):
+.venv\Scripts\python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+
+# GPU yoksa (yalnızca CPU):
+.venv\Scripts\python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+```
+
+GPU'nun görüldüğünü denetlemek için:
+
+```powershell
+.venv\Scripts\python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+# GPU'lu kurulumda sonda True yazmalı
+```
+
+`False` yazıyorsa ekran kartı sürücüsünü güncelleyin (`nvidia-smi` komutu çalışmalı) ve PyTorch'u GPU satırıyla
+yeniden kurun. GPU olmadan da devam edebilirsiniz.
+
+### 11.5 Dil modelini indirme
+
+Dil modeli (Qwen2.5-0.5B-Instruct, yaklaşık 1 GB) Hugging Face'ten bir kez indirilir ve proje içindeki `.cache\hf`
+klasörüne kaydedilir. Sonraki açılışlarda internet gerekmez.
 
 ```powershell
 $env:HF_HOME = "$PWD\.cache\hf"
+.venv\Scripts\python -c "from transformers import AutoModelForCausalLM, AutoTokenizer; n='Qwen/Qwen2.5-0.5B-Instruct'; AutoTokenizer.from_pretrained(n); AutoModelForCausalLM.from_pretrained(n); print('indirildi')"
 ```
 
-Depoda eğitilmiş modeller hazır gelir (`models/{{surum}}/`); servisi çalıştırmak için yeniden eğitim gerekmez.
+Bu adımı atlarsanız model ilk başlatmada kendiliğinden indirilir; yalnızca ilk açılış uzun sürer.
+
+Dil modelini hiç kullanmak istemiyorsanız (indirme yok, PyTorch gerekmez) servisi yalnızca özellik modeliyle
+başlatabilirsiniz: `$env:PHISHDET_SYSTEM = "features"`. Bu durumda yanıt süresi kısalır, başarı bir miktar düşer
+(bkz. bölüm 8).
+
+### 11.6 Kurulumu doğrulama
+
+```powershell
+.venv\Scripts\python -m pytest -q          # (requirements.txt kuruluysa) bütün testler geçmeli
+.venv\Scripts\python -c "from phishdet.predictor import Predictor, latest_model_dir; p = Predictor(latest_model_dir()); r = p.predict('https://mhrs.gov.com/giris'); print(r['risk_puani'], r['duzey'])"
+```
+
+İkinci komut bir risk puanı ve düzey yazıyorsa kurulum tamamdır.
+
+### 11.7 İlk çalıştırma
+
+Depo kökündeki **`baslat.bat`** dosyasına çift tıklayın (ya da PowerShell'de `.\baslat.bat`). Pencerede
+"Model yukleniyor" yazısından sonra panel tarayıcıda kendiliğinden açılır: <http://127.0.0.1:8000/>.
+Durdurmak için pencerede `Ctrl+C` yapın. Ayrıntılar bölüm 12'dedir.
+
+### 11.8 Sık karşılaşılan sorunlar
+
+| Belirti | Neden ve çözüm |
+|---|---|
+| `[HATA] Sanal ortam bulunamadi: .venv` | 11.3 adımı yapılmamış ya da komutlar depo kökünde çalıştırılmamış. |
+| `py` komutu bulunamıyor | Python kurulu değil ya da PATH'e eklenmemiş. `python --version` deneyin; gerekirse Python'u yeniden kurun. |
+| `Servis baslatilamadi. Kapi 8000 kullaniliyor olabilir` | Başka bir program 8000 kapısını kullanıyor. `$env:PHISHDET_PORT = "8010"` yazıp yeniden başlatın. |
+| Model yüklenirken sürüm uyarısı ya da `joblib` hatası | Paket sürümleri farklı. `requirements-serve.txt` ile yeniden kurun; Python 3.12 kullandığınızdan emin olun. |
+| `torch.cuda.is_available()` False | Sürücü eski ya da CPU sürümü kurulmuş. 11.4 adımındaki GPU satırıyla yeniden kurun. Sistem CPU'da da çalışır. |
+| `CUDA out of memory` | Ekran kartı belleği başka bir programca dolu. Programı kapatın ya da `$env:PHISHDET_DEVICE = "cpu"` ile başlatın. |
+| İlk açılış çok uzun sürüyor | Dil modeli indiriliyor (yaklaşık 1 GB). Bir kez olur. |
+| Dil modeli indirilemiyor (çevrimdışı ortam) | `.cache\hf` klasörünü internet olan bir bilgisayardan kopyalayın ya da `PHISHDET_SYSTEM=features` ile başlatın. |
+| Panelde Türkçe harfler bozuk | Tarayıcı önbelleğini yenileyin (`Ctrl+F5`). Konsolda bozuksa `chcp 65001` yazın. |
+
+### 11.9 Ortam değişkenleri
+
+| Değişken | Varsayılan | Görevi |
+|---|---|---|
+| `PHISHDET_PORT` | `8000` | `baslat.bat` için kapı numarası |
+| `PHISHDET_SYSTEM` | seçilen sistem | `features`, `llm`, `cascade` ya da `ensemble` |
+| `PHISHDET_DEVICE` | varsa GPU | `cpu` yazılırsa dil modeli CPU'da çalışır |
+| `PHISHDET_MODEL_DIR` | en yeni model | Kullanılacak model klasörü (`models/<sürüm>`) |
+| `PHISHDET_PUBLIC` | kapalı | `1` ise canlı ortam ayarları (istek sınırı, kısıtlı toplu denetim) |
+| `PHISHDET_RATE_LIMIT` | kapalı | Dakikada izin verilen istek sayısı |
+| `PHISHDET_BATCH_MAX` | `200` | Toplu denetimde en çok adres |
+| `PHISHDET_NO_BROWSER` | kapalı | `1` ise tarayıcı kendiliğinden açılmaz |
+| `HF_HOME` | `.cache\hf` | Dil modelinin indirildiği klasör |
+
+### 11.10 Docker ile (isteğe bağlı)
+
+Python kurmadan, GPU'suz çalıştırmak için:
+
+```bash
+docker build -t domain-kanca .
+docker run --rm -p 7860:7860 domain-kanca
+# panel: http://127.0.0.1:7860/
+```
+
+İmaj dil modelini içine gömer ve canlı ortam ayarlarıyla (kademeli yapı, CPU, istek sınırı) çalışır.
 
 ## 12. Çalıştırma
 
@@ -524,13 +681,14 @@ gecikmesi {{p95_hedef}} ms hedefinin üzerindedir (geliştirme makinesinde 2 çe
 $py = ".venv\Scripts\python"
 & $py -m phishdet.data.download                         # data/raw/<tarih>/ + manifest.json (SHA-256)
 & $py -m phishdet.data.crawl_benign data\raw\<tarih>    # Tranco ana sayfalarından meşru tam adresler
+& $py -m phishdet.data.download_tr --version <yeni tarih> --base <tarih>   # USOM oltalama kayıtları + .tr meşru siteler
 & $py -m phishdet.data.prepare data\raw\<tarih>         # temizleme + bölmeler + stats.json
 & $py -m phishdet.train <tarih>                         # modeller + puanlar (dil modeli olmadan: --skip-llm)
-& $py -m phishdet.evaluate "1.0.0+veri.<tarih>"         # ölçütler, eşikler, gecikme, seçim, deney raporu
-& $py -m phishdet.analysis "1.0.0+veri.<tarih>"         # derin analiz
-& $py -m phishdet.report "1.0.0+veri.<tarih>"           # raporu derin analiz bölümüyle yeniden üretir
-& $py scripts\make_notebooks.py "1.0.0+veri.<tarih>"    # not defterlerini üretir ve çalıştırır
-& $py scripts\readme_uret.py "1.0.0+veri.<tarih>"       # bu dosyayı güncel sayılarla yeniden yazar
+& $py -m phishdet.evaluate "{{paket_surumu}}+veri.<tarih>"         # ölçütler, eşikler, gecikme, seçim, deney raporu
+& $py -m phishdet.analysis "{{paket_surumu}}+veri.<tarih>" --onceki "<önceki sürüm>"   # derin analiz (+ önceki modelle karşılaştırma)
+& $py -m phishdet.report "{{paket_surumu}}+veri.<tarih>"           # raporu derin analiz bölümüyle yeniden üretir
+& $py scripts\make_notebooks.py "{{paket_surumu}}+veri.<tarih>"    # not defterlerini üretir ve çalıştırır
+& $py scripts\readme_uret.py "{{paket_surumu}}+veri.<tarih>"       # bu dosyayı güncel sayılarla yeniden yazar
 ```
 
 | Çıktı | İçerik |
@@ -641,6 +799,7 @@ oltalama-tespit/
 | Kaynak | Kullanımı |
 |---|---|
 | [PhishTank](https://phishtank.org/) | Doğrulanmış oltalama adresleri |
+| [T.C. Siber Güvenlik Başkanlığı (USOM) zararlı bağlantılar listesi](https://siberguvenlik.gov.tr/zararli-baglantilar) | Türkiye'de bildirilen oltalama adresleri |
 | [Tranco](https://tranco-list.eu/) (Le Pochat ve ark., NDSS 2019) | Meşru alan adları sıralaması |
 | [{{llm}}](https://huggingface.co/{{llm}}) | Yerel dil modeli |
 | scikit-learn, LightGBM (Ke ve ark., 2017) | Sınıflandırıcılar |

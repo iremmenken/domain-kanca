@@ -26,7 +26,7 @@ COPY --chown=user reports/figures ./reports/figures
 
 # Canlı ayarlar: GPU olmadığı için kademeli yapı (LLM yalnızca kararsız adreslerde çağrılır).
 ENV HF_HUB_OFFLINE=1 \
-    PHISHDET_MODEL_DIR=/home/user/app/models/1.0.0+veri.2026-12-19 \
+    PHISHDET_MODEL_DIR=/home/user/app/models/1.1.0+veri.2026-12-20 \
     PHISHDET_PUBLIC=1 PHISHDET_SYSTEM=cascade PHISHDET_DEVICE=cpu \
     PHISHDET_RATE_LIMIT=60 PHISHDET_BATCH_MAX=50 PHISHDET_TRUST_PROXY=1
 

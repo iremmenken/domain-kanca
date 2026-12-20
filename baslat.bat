@@ -8,7 +8,7 @@ cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" (
   echo [HATA] Sanal ortam bulunamadi: .venv
-  echo Once kurulumu yapin ^(README, bolum 1^):
+  echo Once kurulumu yapin ^(README, bolum 11^):
   echo   python -m venv .venv
   echo   .venv\Scripts\python -m pip install -r requirements.txt
   pause

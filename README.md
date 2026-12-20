@@ -17,7 +17,7 @@ değerlendiren; 0–100 arası bir risk puanı, bir uyarı düzeyi ve bu kararı
 sistemi. Sistem bir Python paketi, bir REST servisi, bir web paneli ve bir tarayıcı eklentisinden oluşur.
 
 > Bu dosyadaki bütün ölçümler `scripts/readme_uret.py` tarafından veri, model ve sonuç dosyalarından okunarak
-> yazılmıştır (model sürümü `1.0.0+veri.2026-12-19`). Metni değiştirmek için `scripts/readme_kalip.md` düzenlenir.
+> yazılmıştır (model sürümü `1.1.0+veri.2026-12-20`). Metni değiştirmek için `scripts/readme_kalip.md` düzenlenir.
 
 ## Bir bakışta
 
@@ -25,11 +25,11 @@ sistemi. Sistem bir Python paketi, bir REST servisi, bir web paneli ve bir taray
 |---|---|
 | Ne yapıyor? | Adres metnini inceler; risk puanı, düzey (düşük, orta, yüksek, belirsiz), saptanan işaretler ve öneri verir |
 | Seçilen sistem | Birleşik yapı: Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi ile yerel dil modeli puanının logit ortalaması |
-| Veri | 58.873 adres (PhishTank oltalama, Tranco meşru), 4 bölme |
-| Normal test | PR-AUC 0,977, duyarlılık %85,9, yanlış pozitif oranı %0,87 |
-| Zamansal test | PR-AUC 0,971, duyarlılık %80,3 |
-| Saldırı testi (birleşik) | PR-AUC 0,990, duyarlılık %91,9 |
-| Gecikme | ortanca 88,8 ms, p95 117,1 ms (süreç içi, açıklama dahil); HTTP uçtan uca p95 133,0 ms |
+| Veri | 101.320 adres (PhishTank ve USOM oltalama, Tranco meşru), 4 bölme |
+| Normal test | PR-AUC 0,984, duyarlılık %86,1, yanlış pozitif oranı %1,13 |
+| Zamansal test | PR-AUC 0,979, duyarlılık %83,7 |
+| Saldırı testi (birleşik) | PR-AUC 0,992, duyarlılık %92,5 |
+| Gecikme | ortanca 89,6 ms, p95 116,4 ms (süreç içi, açıklama dahil); HTTP uçtan uca p95 104,0 ms |
 | Gizlilik | Adresler diske veya kayıtlara yazılmaz, üçüncü taraflara gönderilmez; dil modeli yerelde çalışır |
 
 ## İçindekiler
@@ -77,17 +77,17 @@ gözetilmiştir:
 
 | Başarı ölçütü | Hedef | Gerçekleşen | Durum |
 |---|---|---|---|
-| Temel modelden (Lojistik Regresyon) yüksek PR-AUC, normal test | > 0,931 | 0,977 | Sağlandı |
-| Yanlış pozitif oranı, yüksek risk eşiğinde, normal test | ≤ %1 | %0,87 | Sağlandı |
-| p95 gecikme, süreç içi, açıklama dahil | ≤ 200 ms | 117,1 ms | Sağlandı |
-| p95 gecikme, HTTP uçtan uca | ≤ 200 ms | 133,0 ms | Sağlandı |
+| Temel modelden (Lojistik Regresyon) yüksek PR-AUC, normal test | > 0,947 | 0,984 | Sağlandı |
+| Yanlış pozitif oranı, yüksek risk eşiğinde, normal test | ≤ %1 | %1,13 | Sınırda (%95 güven aralığı 0,93–1,34, hedefi içeriyor) |
+| p95 gecikme, süreç içi, açıklama dahil | ≤ 200 ms | 116,4 ms | Sağlandı |
+| p95 gecikme, HTTP uçtan uca | ≤ 200 ms | 104,0 ms | Sağlandı |
 
 ## 2. Sistem mimarisi
 
 ```mermaid
 flowchart LR
   subgraph VH[Veri hattı]
-    PT[PhishTank: oltalama adresleri] --> PR[Temizleme ve alan adı gruplu bölme]
+    PT[PhishTank ve USOM: oltalama adresleri] --> PR[Temizleme ve alan adı gruplu bölme]
     TR[Tranco: meşru alan adları] --> CR[Ana sayfalardan tam adres toplama] --> PR
   end
   PR --> FE[Özellik çıkarımı]
@@ -142,11 +142,16 @@ Bir adres denetlenirken izlenen yol:
 |---|---|---|---|---|---|
 | Oltalama | http://data.phishtank.com/data/online-valid.csv | `phishtank_online_valid.csv` | 7.982.743 bayt | 2026-12-19T23:02:02+00:00 | `425cfc3e56aa6dae…` |
 | Meşru | https://tranco-list.eu/top-1m.csv.zip | `tranco_top1m.csv.zip` | 9.696.843 bayt | 2026-12-19T23:02:12+00:00 | `8ec80efad049f3f3…` |
+| Oltalama | https://siberguvenlik.gov.tr/api/address/index?connectiontype=PH | `usom_phishing.csv` | 1.649.800 bayt | 2026-12-20T20:43:21+00:00 | `c49682b58543b9b4…` |
 
-Özetlerin tamamı `data/raw/2026-12-19/manifest.json` dosyasındadır; aynı dosyalar indirilirse özetler eşleşir.
+Özetlerin tamamı `data/raw/2026-12-20/manifest.json` dosyasındadır; aynı dosyalar indirilirse özetler eşleşir.
 
 - **PhishTank**, topluluk tarafından doğrulanmış ve bildirim anında çevrimiçi olan oltalama adreslerini verir.
 - **Tranco**, en çok ziyaret edilen sitelerin araştırma amaçlı sıralamasıdır ve yalnızca alan adı içerir.
+- **USOM** (T.C. Siber Güvenlik Başkanlığı zararlı bağlantılar listesi), Türkiye'de bildirilen oltalama adreslerini verir. Listeden yalnızca oltalama türündeki kayıtlar alınmıştır: 21.187 kayıt, bunların 19.052 tanesi yalın alan adı, 828 tanesi tam adrestir. 7 kayıt PhishTank ile ortaktır.
+- **Tranco içindeki .tr siteleri**: USOM örneklerinin karşısına Türkiye'deki meşru siteler konmuştur (2.660 alan adı denenmiş, 2.200 tanesinden yanıt alınmış, 12.220 adres toplanmıştır).
+
+USOM kayıtlarının çoğu şema ve yol içermez. Model "şeması ya da yolu olmayan adres oltalamadır" kısa yolunu öğrenmesin diye iki önlem alınmıştır: şemasız kayıtlara **iki sınıfta da aynı kuralla**, PhishTank'teki https oranıyla (%95) şema eklenir; taranan her meşru sitenin yalın alan adı da ayrı bir meşru örnek olarak veriye katılır.
 
 Meşru sınıfı yalnızca alan adlarından kurmak ciddi bir yanlılık üretir: oltalama örneklerinin hepsinde yol ve
 sorgu varken meşru örneklerde hiç olmaz ve model "yolu olan adres oltalamadır" kısa yolunu öğrenir. Bunu
@@ -157,13 +162,13 @@ aşamada ziyaret edilmez**.
 
 ### 3.2 Temizleme
 
-| Adım | Oltalama (PhishTank) | Meşru (Tranco) |
-|---|---|---|
-| Ham kayıt | 41.563 | 36.771 |
-| Geçersiz adres (atıldı) | 11 | 0 |
-| Yinelenen (atıldı) | 173 | 1.086 |
-| Temiz | 41.379 | 35.685 |
-| Alan adı başına sınırdan sonra | 16.150 | – |
+| Adım | PhishTank (oltalama) | USOM (oltalama) | Tranco (meşru) | .tr siteleri (meşru) |
+|---|---|---|---|---|
+| Ham kayıt | 41.563 | 21.187 | 44.299 | 14.420 |
+| Geçersiz adres (atıldı) | 11 | 0 | 0 | 0 |
+| Yinelenen (atıldı) | 173 | 1 | 3.226 | – |
+| Temiz | 41.379 | 21.186 | 41.073 | 13.478 |
+| Alan adı başına sınırdan sonra | 16.150 | 19.880 | – | – |
 
 Aynı kayıtlı alan adından gelen çok sayıda oltalama adresi (ücretsiz barındırma hizmetleri gibi) veriyi tek bir
 alan adının kalıbına boğmasın diye alan adı başına örnek sayısı sınırlandırılmıştır.
@@ -172,16 +177,16 @@ alan adının kalıbına boğmasın diye alan adı başına örnek sayısı sın
 
 | Bölme | Toplam | Oltalama | Meşru | Kayıtlı alan adı | Kullanımı |
 |---|---|---|---|---|---|
-| Eğitim | 34.523 | 9.611 | 24.912 | 11.663 | Model eğitimi, hiperparametre araması |
-| Doğrulama | 4.995 | 1.439 | 3.556 | 1.689 | Eşik belirleme, sistem seçimi |
-| Normal test | 9.891 | 2.677 | 7.214 | 3.307 | Yalnızca son ölçüm |
-| Zamansal test | 9.464 | 2.250 | 7.214 | 3.040 | Yalnızca son ölçüm |
+| Eğitim | 59.545 | 21.436 | 38.109 | 24.508 | Model eğitimi, hiperparametre araması |
+| Doğrulama | 8.522 | 3.111 | 5.411 | 3.514 | Eşik belirleme, sistem seçimi |
+| Normal test | 17.087 | 6.078 | 11.009 | 6.986 | Yalnızca son ölçüm |
+| Zamansal test | 16.166 | 5.157 | 11.009 | 6.489 | Yalnızca son ölçüm |
 
 - **Sızıntı yok.** Her kayıtlı alan adı tek bir bölmede yer alır; model, testte gördüğü bir alan adını eğitimde
   görmemiştir. Bu yapılmazsa aynı sitenin farklı sayfaları eğitim ve teste dağılır ve başarı olduğundan yüksek ölçülür.
-- **Zamansal test.** PhishTank'e 2026-11-28 23:32 (UTC) anından sonra bildirilen 2.423 oltalama
-  kaydından, alan adı eğitimde hiç görülmemiş 2.250 tanesi ayrılmıştır. Bu küme, modelin
-  kendisinden sonra ortaya çıkan saldırılardaki başarısını ölçer.
+- **Zamansal test.** PhishTank'e 2026-11-28 23:32 (UTC) anından sonra bildirilen 5.405 oltalama
+  kaydından, alan adı eğitimde hiç görülmemiş 5.157 tanesi ayrılmıştır. Bu küme, modelin
+  kendisinden sonra ortaya çıkan saldırılardaki başarısını ölçer. USOM için kesim anı 2026-12-02 09:10 (UTC) olup her kaynağın en yeni %15'lik dilimi ayrı ayrı ayrılmıştır.
 - Rastgelelik gerektiren bütün adımlar sabit tohumla (42) çalışır.
 
 ## 4. Özellik çıkarımı
@@ -268,7 +273,7 @@ tablosu. "Gizlenmiş şüpheli kelime" özelliği, `l0g1n` gibi harf yerine raka
 "marka alan adının dışında" özelliği, marka adının kayıtlı alan adında değil alt alan adında veya yolda geçtiği
 durumu yakalar (`paypal.com.ornek.xyz` gibi).
 
-Model hattındaki özellik seçimi, eğitim verisinde hiç değişmeyen sütunları eler (bu sürümde elenen: `mixed_script`).
+Model hattındaki özellik seçimi, eğitim verisinde hiç değişmeyen sütunları eler.
 
 ## 5. Modeller
 
@@ -276,15 +281,15 @@ Model hattındaki özellik seçimi, eğitim verisinde hiç değişmeyen sütunla
 
 | Model | Çapraz doğrulama PR-AUC | Seçilen hiperparametreler | Eğitim süresi | Boyut |
 |---|---|---|---|---|
-| Lojistik Regresyon | 0,9058 | `C=0.1` | 4,0 sn | 0,00 MB |
-| Rastgele Orman | 0,9330 | `n_estimators=200`, `min_samples_leaf=3`, `max_features=sqrt`, `max_depth=None` | 49,4 sn | 13,94 MB |
-| Gradyan artırmalı ağaçlar (LightGBM) | 0,9371 | `subsample_freq=1`, `subsample=0.8`, `num_leaves=31`, `n_estimators=900`, `min_child_samples=50`, `learning_rate=0.03`, `colsample_bytree=0.7` | 53,1 sn | 1,25 MB |
+| Lojistik Regresyon | 0,9354 | `C=0.03` | 6,0 sn | 0,00 MB |
+| Rastgele Orman | 0,9555 | `n_estimators=200`, `min_samples_leaf=3`, `max_features=sqrt`, `max_depth=None` | 133,2 sn | 20,87 MB |
+| Gradyan artırmalı ağaçlar (LightGBM) | 0,9592 | `subsample_freq=1`, `subsample=0.8`, `num_leaves=31`, `n_estimators=900`, `min_child_samples=50`, `learning_rate=0.03`, `colsample_bytree=0.7` | 86,9 sn | 1,25 MB |
 
 - **Lojistik Regresyon** açıklanabilir temel modeldir; diğer her şeyin onu geçmesi beklenir.
 - **Rastgele Orman** ve **LightGBM** özellikler arasındaki etkileşimleri öğrenir. Çapraz doğrulamada en iyi sonucu
   LightGBM vermiştir.
-- Her modelin bir de **saldırı eğitimi** uygulanmış hali vardır (`_adv`): 34.523 özgün eğitim örneğine,
-  eğitimde görülmesine izin verilen dönüşümlerle üretilmiş 15.363 örnek eklenir.
+- Her modelin bir de **saldırı eğitimi** uygulanmış hali vardır (`_adv`): 59.545 özgün eğitim örneğine,
+  eğitimde görülmesine izin verilen dönüşümlerle üretilmiş 25.269 örnek eklenir.
 
 ### 5.2 Yerel dil modeli
 
@@ -293,10 +298,10 @@ Dil modeli olarak `Qwen/Qwen2.5-0.5B-Instruct` kullanılır. Model bu bilgisayar
 
 - **Gömme + Lojistik Regresyon.** Adres modele verilir, son katmandaki gizli durumların ortalaması alınarak sabit
   uzunlukta bir vektör elde edilir ve bu vektör üzerinde bir Lojistik Regresyon eğitilir (çapraz doğrulama PR-AUC
-  0,9722). Dil modelinin kendisi eğitilmez.
+  0,9759). Dil modelinin kendisi eğitilmez.
 - **İstemle sınıflandırma.** Modele adres gösterilip "oltalama mı" diye sorulur (sıfır örnekli) veya birkaç örnekle
   birlikte sorulur (az örnekli). Bu yol belirgin biçimde başarısız olmuştur (normal test PR-AUC: sıfır örnekli
-  0,546, az örnekli 0,422; hesap süresi nedeniyle test kümelerinin birer alt örnekleminde ölçülmüştür).
+  0,539, az örnekli 0,474; hesap süresi nedeniyle test kümelerinin birer alt örnekleminde ölçülmüştür).
   Küçük bir dil modeli hazır bilgisiyle oltalama adresini tanıyamıyor; ama iç temsilleri, üzerine basit bir
   sınıflandırıcı eğitildiğinde çok bilgilendirici.
 
@@ -306,7 +311,7 @@ Dil modeli olarak `Qwen/Qwen2.5-0.5B-Instruct` kullanılır. Model bu bilgisayar
 |---|---|---|
 | Özellik tabanlı model | Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi | Hiç |
 | LLM tabanlı model | LLM gömmeleri + Lojistik Regresyon + saldırı eğitimi | Her istekte |
-| Kademeli yapı | Özellik modelinin puanı 4,3 ile 93,7 arasındaysa (kararsız bölge) dil modeline sorulur | Ölçümde isteklerin %37 kadarında |
+| Kademeli yapı | Özellik modelinin puanı 5,3 ile 95,6 arasındaysa (kararsız bölge) dil modeline sorulur | Ölçümde isteklerin %33 kadarında |
 | Birleşik yapı | İki modelin puanlarının logit ortalaması: sigmoid((logit a + logit b) / 2) | Her istekte |
 
 ## 6. Saldırıya dayanıklılık
@@ -333,12 +338,12 @@ dönüşüm uygulanmamış halidir:
 
 | Model | Temiz | Benzer Unicode karakteri | Gereksiz alt alan adı ekleme | Belirteç doldurma | Yüzde kodlama | Harf-rakam değiştirme | Birleşik (iki dönüşüm) |
 |---|---|---|---|---|---|---|---|
-| Lojistik Regresyon | %53,2 | %88,3 | %58,0 | %44,3 | %49,6 | %68,8 | %67,8 |
-| Gradyan artırmalı ağaçlar (LightGBM) | %77,2 | %76,7 | %86,9 | %58,4 | %65,1 | %84,3 | %76,5 |
-| Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi | %77,1 | %99,4 | %90,1 | %72,3 | %70,4 | %85,1 | %88,5 |
-| LLM gömmeleri + Lojistik Regresyon + saldırı eğitimi | %78,5 | %94,5 | %86,1 | %63,3 | %64,4 | %95,7 | %80,6 |
-| Kademeli (özellik → belirsizse LLM) | %83,1 | %99,4 | %92,2 | %74,1 | %72,1 | %95,5 | %90,4 |
-| **Birleşik (özellik + LLM, logit ortalaması)** | %85,9 | %99,1 | %93,9 | %78,3 | %75,4 | %95,8 | %91,9 |
+| Lojistik Regresyon | %62,5 | %98,9 | %76,6 | %43,2 | %62,1 | %80,1 | %79,4 |
+| Gradyan artırmalı ağaçlar (LightGBM) | %73,1 | %79,2 | %83,9 | %38,0 | %68,0 | %84,4 | %73,1 |
+| Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi | %73,2 | %99,5 | %89,0 | %65,9 | %70,3 | %85,1 | %89,3 |
+| LLM gömmeleri + Lojistik Regresyon + saldırı eğitimi | %75,4 | %95,9 | %80,9 | %51,7 | %68,2 | %95,8 | %80,9 |
+| Kademeli (özellik → belirsizse LLM) | %82,3 | %99,4 | %91,3 | %67,1 | %76,5 | %96,6 | %90,7 |
+| **Birleşik (özellik + LLM, logit ortalaması)** | %86,1 | %99,5 | %93,0 | %75,4 | %81,3 | %96,8 | %92,5 |
 
 ## 7. Eşik belirleme ve sistem seçimi
 
@@ -349,20 +354,20 @@ aşmayan en küçük eşik seçilir.
 
 | Eşik | Hedef yanlış pozitif oranı | Değer (birleşik yapı) |
 |---|---|---|
-| Orta risk | ≤ %5 | 46,3 |
-| Yüksek risk | ≤ %1 | 82,0 |
+| Orta risk | ≤ %5 | 49,7 |
+| Yüksek risk | ≤ %1 | 81,8 |
 
-Güvenlik payı olmasaydı yüksek risk eşiği 78,0 olur ve testte yanlış pozitif oranı %1,15 çıkardı
-(hedef aşılırdı); pay ile %0,87 ölçülmüştür.
+Güvenlik payı olmasaydı yüksek risk eşiği 79,5 olur ve testte yanlış pozitif oranı %1,31 çıkardı
+(hedef aşılırdı); pay ile %1,13 ölçülmüştür.
 
 **Seçim kuralı:** p95 gecikme sınırını sağlayan adaylar arasında doğrulama kümesinin normal ve birleşik saldırı uygulanmış hallerindeki ortalama PR-AUC'si en yüksek olan; fark 0,002'den küçükse daha basit olan. Test kümeleri seçimde kullanılmaz.
 
 | Aday | Seçim puanı (doğrulama) | PR-AUC normal | PR-AUC zamansal | PR-AUC saldırı | Duyarlılık | Yanlış pozitif | Ortanca / p95 (ms) | Dil modeli çağrısı |
 |---|---|---|---|---|---|---|---|---|
-| Özellik tabanlı model | 0,9592 | 0,953 | 0,927 | 0,979 | %77,1 | %0,60 | 13,7 / 14,5 | %0 |
-| LLM tabanlı model | 0,9739 | 0,972 | 0,962 | 0,980 | %78,5 | %0,72 | 70,5 / 112,0 | %100 |
-| Kademeli yapı | 0,9798 | 0,971 | 0,964 | 0,987 | %83,1 | %0,71 | 21,6 / 114,3 | %37 |
-| **Birleşik yapı (seçilen)** | 0,9818 | 0,977 | 0,971 | 0,990 | %85,9 | %0,87 | 88,8 / 117,1 | %100 |
+| Özellik tabanlı model | 0,9737 | 0,967 | 0,958 | 0,986 | %73,2 | %0,62 | 21,2 / 27,3 | %0 |
+| LLM tabanlı model | 0,9792 | 0,975 | 0,968 | 0,982 | %75,5 | %0,96 | 92,3 / 125,7 | %100 |
+| Kademeli yapı | 0,9842 | 0,978 | 0,973 | 0,989 | %82,3 | %0,97 | 23,4 / 105,0 | %33 |
+| **Birleşik yapı (seçilen)** | 0,9873 | 0,984 | 0,979 | 0,992 | %86,1 | %1,13 | 89,6 / 116,4 | %100 |
 
 ## 8. Sonuçlar
 
@@ -373,42 +378,42 @@ Kesinlik, duyarlılık, F1 ve yanlış pozitif oranı her modelin kendi yüksek 
 
 | Model | Kesinlik | Duyarlılık | F1 | PR-AUC | ROC-AUC | Yanlış pozitif oranı |
 |---|---|---|---|---|---|---|
-| Lojistik Regresyon | 0,973 [0,965–0,983] | 0,532 [0,513–0,548] | 0,688 [0,673–0,702] | 0,931 [0,923–0,938] | 0,967 [0,963–0,971] | 0,005 [0,004–0,007] |
-| Rastgele Orman | 0,989 [0,985–0,994] | 0,709 [0,690–0,727] | 0,826 [0,812–0,838] | 0,952 [0,945–0,956] | 0,971 [0,967–0,975] | 0,003 [0,002–0,004] |
-| Gradyan artırmalı ağaçlar (LightGBM) | 0,976 [0,968–0,982] | 0,772 [0,755–0,787] | 0,862 [0,850–0,872] | 0,954 [0,948–0,959] | 0,971 [0,967–0,975] | 0,007 [0,005–0,009] |
-| Lojistik Regresyon + saldırı eğitimi | 0,982 [0,974–0,989] | 0,527 [0,510–0,545] | 0,686 [0,671–0,701] | 0,934 [0,927–0,941] | 0,968 [0,964–0,971] | 0,004 [0,002–0,005] |
-| Rastgele Orman + saldırı eğitimi | 0,987 [0,983–0,992] | 0,714 [0,700–0,730] | 0,829 [0,818–0,841] | 0,951 [0,946–0,956] | 0,970 [0,966–0,973] | 0,003 [0,002–0,005] |
-| Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi | 0,980 [0,975–0,985] | 0,771 [0,753–0,785] | 0,863 [0,851–0,872] | 0,953 [0,949–0,959] | 0,971 [0,967–0,975] | 0,006 [0,004–0,008] |
-| LLM gömmeleri + Lojistik Regresyon | 0,973 [0,966–0,978] | 0,819 [0,805–0,835] | 0,889 [0,880–0,899] | 0,975 [0,971–0,978] | 0,989 [0,987–0,990] | 0,008 [0,007–0,011] |
-| LLM gömmeleri + Lojistik Regresyon + saldırı eğitimi | 0,976 [0,969–0,982] | 0,786 [0,770–0,802] | 0,871 [0,859–0,881] | 0,972 [0,968–0,975] | 0,987 [0,985–0,989] | 0,007 [0,005–0,009] |
-| Kademeli (özellik → belirsizse LLM) | 0,978 [0,972–0,982] | 0,831 [0,819–0,844] | 0,899 [0,891–0,906] | 0,971 [0,967–0,974] | 0,981 [0,978–0,984] | 0,007 [0,005–0,009] |
-| **Birleşik (özellik + LLM, logit ortalaması)** | 0,973 [0,967–0,979] | 0,859 [0,848–0,873] | 0,912 [0,905–0,921] | 0,977 [0,974–0,980] | 0,988 [0,986–0,990] | 0,009 [0,007–0,011] |
-| LLM sıfır örnekli istem | 0,675 [0,555–0,778] | 0,054 [0,039–0,070] | 0,099 [0,072–0,128] | 0,550 [0,507–0,593] | 0,781 [0,764–0,798] | 0,009 [0,006–0,014] |
-| LLM az örnekli istem | 0,467 [0,333–0,616] | 0,023 [0,014–0,034] | 0,043 [0,027–0,065] | 0,426 [0,394–0,461] | 0,682 [0,662–0,702] | 0,010 [0,006–0,014] |
+| Lojistik Regresyon | 0,977 [0,972–0,982] | 0,625 [0,614–0,637] | 0,763 [0,754–0,771] | 0,947 [0,943–0,950] | 0,964 [0,962–0,966] | 0,008 [0,006–0,010] |
+| Rastgele Orman | 0,981 [0,976–0,984] | 0,721 [0,710–0,732] | 0,831 [0,823–0,839] | 0,964 [0,961–0,967] | 0,975 [0,973–0,977] | 0,008 [0,007–0,010] |
+| Gradyan artırmalı ağaçlar (LightGBM) | 0,986 [0,983–0,990] | 0,731 [0,721–0,743] | 0,840 [0,833–0,847] | 0,968 [0,965–0,970] | 0,977 [0,975–0,979] | 0,006 [0,004–0,007] |
+| Lojistik Regresyon + saldırı eğitimi | 0,979 [0,975–0,983] | 0,632 [0,620–0,644] | 0,768 [0,759–0,777] | 0,947 [0,944–0,950] | 0,963 [0,960–0,965] | 0,008 [0,006–0,009] |
+| Rastgele Orman + saldırı eğitimi | 0,981 [0,976–0,984] | 0,716 [0,706–0,729] | 0,828 [0,821–0,837] | 0,964 [0,961–0,966] | 0,975 [0,972–0,977] | 0,008 [0,006–0,009] |
+| Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi | 0,985 [0,981–0,988] | 0,732 [0,722–0,743] | 0,840 [0,834–0,847] | 0,967 [0,964–0,970] | 0,976 [0,974–0,978] | 0,006 [0,005–0,008] |
+| LLM gömmeleri + Lojistik Regresyon | 0,977 [0,973–0,981] | 0,777 [0,767–0,788] | 0,866 [0,858–0,873] | 0,977 [0,976–0,980] | 0,986 [0,985–0,988] | 0,010 [0,008–0,012] |
+| LLM gömmeleri + Lojistik Regresyon + saldırı eğitimi | 0,977 [0,973–0,982] | 0,754 [0,743–0,765] | 0,851 [0,844–0,859] | 0,975 [0,973–0,977] | 0,985 [0,983–0,986] | 0,010 [0,008–0,011] |
+| Kademeli (özellik → belirsizse LLM) | 0,979 [0,976–0,983] | 0,823 [0,814–0,832] | 0,894 [0,889–0,900] | 0,979 [0,976–0,980] | 0,984 [0,983–0,986] | 0,010 [0,008–0,011] |
+| **Birleşik (özellik + LLM, logit ortalaması)** | 0,977 [0,973–0,981] | 0,862 [0,853–0,870] | 0,916 [0,911–0,921] | 0,984 [0,982–0,985] | 0,989 [0,988–0,990] | 0,011 [0,009–0,013] |
+| LLM sıfır örnekli istem | 0,531 [0,395–0,691] | 0,022 [0,014–0,031] | 0,042 [0,028–0,059] | 0,540 [0,507–0,570] | 0,726 [0,706–0,743] | 0,010 [0,007–0,015] |
+| LLM az örnekli istem | 0,471 [0,303–0,636] | 0,015 [0,008–0,022] | 0,028 [0,016–0,043] | 0,475 [0,448–0,504] | 0,666 [0,646–0,684] | 0,009 [0,005–0,013] |
 
 ### Zamansal test
 
 | Model | Kesinlik | Duyarlılık | F1 | PR-AUC | ROC-AUC | Yanlış pozitif oranı |
 |---|---|---|---|---|---|---|
-| Lojistik Regresyon | 0,965 [0,954–0,975] | 0,477 [0,457–0,497] | 0,639 [0,619–0,656] | 0,903 [0,892–0,912] | 0,955 [0,949–0,960] | 0,005 [0,004–0,007] |
-| Rastgele Orman | 0,984 [0,976–0,990] | 0,543 [0,524–0,564] | 0,700 [0,683–0,717] | 0,921 [0,914–0,929] | 0,964 [0,961–0,968] | 0,003 [0,002–0,004] |
-| Gradyan artırmalı ağaçlar (LightGBM) | 0,965 [0,955–0,974] | 0,621 [0,604–0,641] | 0,756 [0,741–0,770] | 0,925 [0,916–0,932] | 0,965 [0,961–0,969] | 0,007 [0,005–0,009] |
-| Lojistik Regresyon + saldırı eğitimi | 0,976 [0,968–0,985] | 0,482 [0,462–0,505] | 0,645 [0,628–0,665] | 0,907 [0,898–0,916] | 0,956 [0,952–0,961] | 0,004 [0,002–0,005] |
-| Rastgele Orman + saldırı eğitimi | 0,981 [0,972–0,988] | 0,571 [0,548–0,594] | 0,722 [0,703–0,741] | 0,926 [0,917–0,934] | 0,967 [0,963–0,971] | 0,003 [0,002–0,005] |
-| Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi | 0,971 [0,962–0,979] | 0,635 [0,614–0,655] | 0,768 [0,752–0,782] | 0,927 [0,919–0,934] | 0,969 [0,965–0,972] | 0,006 [0,004–0,008] |
-| LLM gömmeleri + Lojistik Regresyon | 0,966 [0,956–0,976] | 0,761 [0,739–0,776] | 0,851 [0,836–0,861] | 0,964 [0,959–0,968] | 0,987 [0,985–0,989] | 0,008 [0,006–0,011] |
-| LLM gömmeleri + Lojistik Regresyon + saldırı eğitimi | 0,970 [0,960–0,978] | 0,733 [0,714–0,750] | 0,835 [0,820–0,847] | 0,962 [0,956–0,967] | 0,986 [0,984–0,988] | 0,007 [0,005–0,009] |
-| Kademeli (özellik → belirsizse LLM) | 0,971 [0,963–0,979] | 0,763 [0,747–0,780] | 0,855 [0,843–0,865] | 0,964 [0,959–0,968] | 0,986 [0,984–0,988] | 0,007 [0,005–0,009] |
-| **Birleşik (özellik + LLM, logit ortalaması)** | 0,967 [0,959–0,974] | 0,803 [0,786–0,820] | 0,877 [0,865–0,888] | 0,971 [0,967–0,975] | 0,990 [0,988–0,991] | 0,009 [0,007–0,011] |
-| LLM sıfır örnekli istem | 0,370 [0,226–0,511] | 0,022 [0,012–0,032] | 0,041 [0,023–0,060] | 0,480 [0,448–0,512] | 0,797 [0,780–0,813] | 0,011 [0,007–0,016] |
-| LLM az örnekli istem | 0,139 [0,000–0,273] | 0,004 [0,000–0,009] | 0,008 [0,000–0,017] | 0,317 [0,294–0,340] | 0,678 [0,660–0,694] | 0,008 [0,005–0,012] |
+| Lojistik Regresyon | 0,971 [0,966–0,977] | 0,580 [0,567–0,593] | 0,727 [0,716–0,737] | 0,940 [0,936–0,944] | 0,965 [0,962–0,968] | 0,008 [0,007–0,010] |
+| Rastgele Orman | 0,975 [0,969–0,980] | 0,648 [0,636–0,661] | 0,778 [0,769–0,789] | 0,952 [0,949–0,956] | 0,973 [0,972–0,976] | 0,008 [0,006–0,010] |
+| Gradyan artırmalı ağaçlar (LightGBM) | 0,982 [0,978–0,986] | 0,654 [0,643–0,668] | 0,786 [0,777–0,796] | 0,958 [0,955–0,962] | 0,977 [0,975–0,979] | 0,005 [0,004–0,007] |
+| Lojistik Regresyon + saldırı eğitimi | 0,974 [0,968–0,980] | 0,588 [0,574–0,601] | 0,733 [0,721–0,744] | 0,942 [0,937–0,946] | 0,965 [0,962–0,968] | 0,007 [0,006–0,009] |
+| Rastgele Orman + saldırı eğitimi | 0,975 [0,970–0,981] | 0,661 [0,648–0,673] | 0,788 [0,779–0,797] | 0,954 [0,949–0,957] | 0,974 [0,972–0,976] | 0,008 [0,006–0,010] |
+| Gradyan artırmalı ağaçlar (LightGBM) + saldırı eğitimi | 0,981 [0,976–0,985] | 0,670 [0,657–0,682] | 0,796 [0,786–0,805] | 0,958 [0,955–0,962] | 0,977 [0,975–0,979] | 0,006 [0,005–0,008] |
+| LLM gömmeleri + Lojistik Regresyon | 0,973 [0,968–0,977] | 0,756 [0,747–0,769] | 0,851 [0,844–0,860] | 0,970 [0,967–0,973] | 0,984 [0,983–0,986] | 0,010 [0,008–0,011] |
+| LLM gömmeleri + Lojistik Regresyon + saldırı eğitimi | 0,973 [0,968–0,978] | 0,728 [0,717–0,741] | 0,833 [0,825–0,842] | 0,968 [0,965–0,971] | 0,983 [0,982–0,985] | 0,010 [0,008–0,011] |
+| Kademeli (özellik → belirsizse LLM) | 0,974 [0,969–0,978] | 0,779 [0,769–0,789] | 0,866 [0,859–0,872] | 0,973 [0,970–0,976] | 0,986 [0,985–0,987] | 0,010 [0,008–0,012] |
+| **Birleşik (özellik + LLM, logit ortalaması)** | 0,972 [0,968–0,977] | 0,837 [0,827–0,847] | 0,899 [0,894–0,905] | 0,979 [0,977–0,981] | 0,989 [0,988–0,990] | 0,011 [0,010–0,013] |
+| LLM sıfır örnekli istem | 0,250 [0,115–0,400] | 0,007 [0,003–0,013] | 0,015 [0,006–0,025] | 0,495 [0,463–0,528] | 0,738 [0,719–0,755] | 0,010 [0,006–0,014] |
+| LLM az örnekli istem | 0,186 [0,000–0,385] | 0,003 [0,000–0,007] | 0,007 [0,000–0,014] | 0,394 [0,371–0,421] | 0,644 [0,625–0,664] | 0,007 [0,003–0,010] |
 
 ### Karışıklık matrisi (birleşik yapı, normal test)
 
 |  | Tahmin: yüksek risk | Tahmin: yüksek risk değil |
 |---|---|---|
-| **Gerçek: oltalama** | 2.300 (doğru alarm) | 377 (kaçırılan) |
-| **Gerçek: meşru** | 63 (yanlış alarm) | 7.151 (doğru) |
+| **Gerçek: oltalama** | 5.236 (doğru alarm) | 842 (kaçırılan) |
+| **Gerçek: meşru** | 124 (yanlış alarm) | 10.885 (doğru) |
 
 ### Gecikme
 
@@ -416,77 +421,105 @@ Süreç içi ölçüm, açıklama üretimi dahil, sistem başına 300 istek. Den
 
 | Sistem | Ortanca (ms) | p95 (ms) | Ortalama (ms) | Dil modeli çağrı oranı |
 |---|---|---|---|---|
-| Özellik tabanlı model | 13,7 | 14,5 | 14,0 | %0 |
-| LLM tabanlı model | 70,5 | 112,0 | 77,1 | %100 |
-| Kademeli yapı | 21,6 | 114,3 | 45,1 | %37 |
-| Birleşik yapı | 88,8 | 117,1 | 89,0 | %100 |
+| Özellik tabanlı model | 21,2 | 27,3 | 22,3 | %0 |
+| LLM tabanlı model | 92,3 | 125,7 | 96,4 | %100 |
+| Kademeli yapı | 23,4 | 105,0 | 45,5 | %33 |
+| Birleşik yapı | 89,6 | 116,4 | 92,1 | %100 |
 
-HTTP üzerinden uçtan uca (birleşik yapı): ortanca 99,2 ms, p95 133,0 ms; servis belleği yaklaşık
-2594 MB.
+HTTP üzerinden uçtan uca (birleşik yapı): ortanca 82,5 ms, p95 104,0 ms; servis belleği yaklaşık
+2595 MB.
 
 Ayrıntılı tablolar, eğriler ve yorumlar: [`reports/deney_raporu.md`](reports/deney_raporu.md).
+
+### Kaynağa göre sonuçlar ve Türkiye verisinin etkisi
+
+Seçilen sistemin normal testteki sonuçları, adresin geldiği kaynağa göre:
+
+| Kaynak | Sınıf | Adres | Yüksek risk | Orta risk ve üstü |
+|---|---|---|---|---|
+| PhishTank (oltalama) | Oltalama | 2.677 | %84,50 | %92,57 |
+| Tranco (meşru) | Meşru | 8.313 | %1,40 | %5,57 |
+| Tranco, .tr siteleri (meşru) | Meşru | 2.696 | %0,30 | %2,23 |
+| Siber Güvenlik Başkanlığı (oltalama) | Oltalama | 3.401 | %87,44 | %96,38 |
+
+Projenin ilk modeli (`1.0.0+veri.2026-12-19`) yalnızca PhishTank ve Tranco verisiyle eğitilmişti ve `mhrs.gov.com` gibi
+Türkiye'ye özgü taklitlere çok düşük puan veriyordu. Eğitim verisine USOM kayıtları ve .tr uzantılı meşru siteler
+eklendikten sonra iki model, yeni test kümesinden kaynak başına en çok 1.500 adres üzerinde karşılaştırılmıştır:
+
+| Kaynak | Sınıf | Adres | Önceki model: yüksek risk | Yeni model: yüksek risk | Yeni model: orta ve üstü |
+|---|---|---|---|---|---|
+| PhishTank | Oltalama | 1.500 | %85,87 | %83,87 | %92,67 |
+| Tranco | Meşru | 1.500 | %1,07 | %1,40 | %6,00 |
+| Tranco (.tr) | Meşru | 1.500 | %2,73 | %0,20 | %2,07 |
+| USOM | Oltalama | 1.500 | %66,27 | %88,13 | %96,40 |
+
+Türkiye alt kümesinde (USOM ve .tr siteleri) PR-AUC 0,962 değerinden 0,997 değerine geçmiştir. Uluslararası alt kümede (PhishTank ve Tranco) PR-AUC 0,988 değerinden 0,985 değerine geçmiştir.
+
+Okurken dikkat: USOM kayıtlarının çoğu yalın alan adıdır, yani model bu kaynaktan yol ve sorgu kalıbı değil alan adı
+kalıbı öğrenmiştir. Önceki modelin eğitiminde bu kaynaktan hiç örnek olmadığı için farkın bir bölümü, kaynağın yazım
+alışkanlıklarının öğrenilmesinden gelir.
 
 ## 9. Derin analiz bulguları
 
 `python -m phishdet.analysis` test verisinde ek ölçümler yapar. Hiçbir eşik veya seçim kararı bu bulgulara göre
 verilmemiştir; amaç modelin nerede ve neden yanıldığını anlamaktır.
 
-**Kaçırılan oltalama adreslerinin çoğu adres metninden anlaşılamıyor.** Kaçırılan 377 adresin
-276 tanesinde (%73,2) adres metninde bilinen hiçbir risk işareti yok. Bunlar çoğunlukla olağan
+**Kaçırılan oltalama adreslerinin çoğu adres metninden anlaşılamıyor.** Kaçırılan 842 adresin
+644 tanesinde (%76,5) adres metninde bilinen hiçbir risk işareti yok. Bunlar çoğunlukla olağan
 görünen veya ele geçirilmiş sitelerde barınan sayfalardır. Bu, yalnızca adres metnine bakan yöntemin yapısal
 sınırıdır.
 
-**Yanlış alarmlar belirli adres türlerinde yoğunlaşıyor.** Toplam 63 yanlış alarm var. Dilimlere göre
+**Yanlış alarmlar belirli adres türlerinde yoğunlaşıyor.** Toplam 124 yanlış alarm var. Dilimlere göre
 sonuçlar (meşru örneği az olan dilimlerde oranlar güvenilir değildir):
 
 | Dilim türü | Dilim | Meşru örnek | Duyarlılık | Yanlış pozitif oranı |
 |---|---|---|---|---|
-| Üst düzey alan adı türü | Yaygın (com, org, net...) | 4.700 | %83,4 | %0,72 |
-| Üst düzey alan adı türü | Ülke kodlu | 2.280 | %68,8 | %0,92 |
-| Üst düzey alan adı türü | Kötüye kullanımı sık | 74 | %97,6 | %5,41 |
-| Üst düzey alan adı türü | Diğer | 160 | %86,7 | %2,50 |
-| Protokol | https | 7.139 | %85,5 | %0,77 |
-| Protokol | http | 75 | %89,9 | %10,67 |
-| Adres uzunluğu (karakter) | 30-59 | 3.726 | %86,3 | %0,54 |
-| Adres uzunluğu (karakter) | 30'dan kısa | 2.104 | %75,8 | %0,71 |
-| Adres uzunluğu (karakter) | 60-99 | 1.051 | %94,9 | %2,09 |
-| Adres uzunluğu (karakter) | 100 ve üstü | 333 | %92,2 | %1,80 |
-| Alt alan adı | Yok (veya yalnız www) | 6.317 | %85,8 | %0,66 |
-| Alt alan adı | 1 katman | 880 | %84,7 | %2,05 |
-| Alt alan adı | 2 ve üstü | 17 | %92,7 | %17,65 |
-| Yol | Yolu var | 5.683 | %78,6 | %0,83 |
-| Yol | Yalnız ana sayfa | 1.531 | %91,3 | %1,05 |
+| Üst düzey alan adı türü | Yaygın (com, org, net...) | 5.444 | %79,3 | %1,52 |
+| Üst düzey alan adı türü | Ülke kodlu | 5.294 | %67,9 | %0,32 |
+| Üst düzey alan adı türü | Kötüye kullanımı sık | 86 | %98,1 | %12,79 |
+| Üst düzey alan adı türü | Diğer | 185 | %93,2 | %7,03 |
+| Protokol | https | 10.784 | %86,0 | %1,08 |
+| Protokol | http | 225 | %87,6 | %3,11 |
+| Adres uzunluğu (karakter) | 30-59 | 5.174 | %91,0 | %0,62 |
+| Adres uzunluğu (karakter) | 30'dan kısa | 3.924 | %77,7 | %1,76 |
+| Adres uzunluğu (karakter) | 60-99 | 1.476 | %92,3 | %1,15 |
+| Adres uzunluğu (karakter) | 100 ve üstü | 435 | %84,5 | %1,38 |
+| Alt alan adı | Yok (veya yalnız www) | 9.936 | %86,3 | %1,03 |
+| Alt alan adı | 1 katman | 1.056 | %85,4 | %1,70 |
+| Alt alan adı | 2 ve üstü | 17 | %87,4 | %23,53 |
+| Yol | Yolu var | 7.571 | %75,2 | %0,54 |
+| Yol | Yalnız ana sayfa | 3.438 | %89,2 | %2,41 |
 
-**Puan bir olasılık gibi okunmamalı.** Brier puanı 0,0341, beklenen kalibrasyon hatası 0,0291 (Lojistik Regresyon
-için 0,0691 ve 0,0791). Orta puan aralıklarında model riski olduğundan büyük gösterir; puan, eşiklerle
+**Puan bir olasılık gibi okunmamalı.** Brier puanı 0,0373, beklenen kalibrasyon hatası 0,0261 (Lojistik Regresyon
+için 0,0729 ve 0,0476). Orta puan aralıklarında model riski olduğundan büyük gösterir; puan, eşiklerle
 birlikte bir sıralama ölçüsü olarak yorumlanmalıdır.
 
-**En çok işe yarayan özellik grubu “Uzunluk ve sayımlar”.** Çıkarıldığında normal testte PR-AUC −0,0288 değişir.
+**En çok işe yarayan özellik grubu “Uzunluk ve sayımlar”.** Çıkarıldığında normal testte PR-AUC −0,0176 değişir.
 Tablo, özellik modeli her seferinde bir grup çıkarılarak yeniden eğitildiğinde PR-AUC'nin ne kadar değiştiğini gösterir:
 
 | Çıkarılan grup | Özellik sayısı | Fark (normal test) | Fark (zamansal test) | Fark (saldırı testi) |
 |---|---|---|---|---|
-| Uzunluk ve sayımlar | 13 | −0,0288 | −0,0202 | −0,0075 |
-| Alan adı yapısı | 6 | −0,0133 | −0,0229 | −0,0035 |
-| Kelime ve marka | 3 | −0,0008 | −0,0018 | +0,0001 |
-| Karakter oyunları | 4 | −0,0012 | −0,0004 | −0,0090 |
-| Entropi | 2 | +0,0005 | +0,0018 | −0,0011 |
-| Üst düzey alan adı | 4 | −0,0035 | −0,0248 | −0,0015 |
-| Protokol ve adres biçimi | 6 | −0,0045 | −0,0011 | −0,0023 |
+| Uzunluk ve sayımlar | 13 | −0,0176 | −0,0158 | −0,0054 |
+| Alan adı yapısı | 6 | −0,0062 | −0,0113 | −0,0033 |
+| Kelime ve marka | 3 | −0,0013 | −0,0011 | −0,0005 |
+| Karakter oyunları | 4 | +0,0001 | +0,0001 | −0,0041 |
+| Entropi | 2 | −0,0011 | −0,0025 | −0,0005 |
+| Üst düzey alan adı | 4 | −0,0117 | −0,0195 | −0,0065 |
+| Protokol ve adres biçimi | 6 | −0,0018 | −0,0009 | −0,0010 |
 
 **Daha fazla veri hâlâ işe yarıyor.** Eğitim verisinin %50 kadarından tamamına çıkmak normal testte PR-AUC'yi
-+0,0090 değiştirir:
++0,0033 değiştirir:
 
 | Eğitim verisi | Örnek | PR-AUC normal | PR-AUC zamansal |
 |---|---|---|---|
-| %5 | 1.612 | 0,9138 | 0,8887 |
-| %10 | 3.493 | 0,9302 | 0,9011 |
-| %25 | 8.904 | 0,9431 | 0,9135 |
-| %50 | 17.554 | 0,9446 | 0,9119 |
-| %100 | 34.523 | 0,9535 | 0,9250 |
+| %5 | 2.994 | 0,9396 | 0,9252 |
+| %10 | 5.985 | 0,9423 | 0,9321 |
+| %25 | 14.977 | 0,9592 | 0,9508 |
+| %50 | 30.201 | 0,9645 | 0,9535 |
+| %100 | 59.545 | 0,9678 | 0,9585 |
 
-**İki model farklı adresleri yakalıyor.** Özellik modeli ile dil modeli test adreslerinin %94,7 kadarında aynı
-kararı verir; 448 oltalama adresini ise yalnızca biri yakalar (205 özellik modeli, 243 dil
+**İki model farklı adresleri yakalıyor.** Özellik modeli ile dil modeli test adreslerinin %91,4 kadarında aynı
+kararı verir; 1.330 oltalama adresini ise yalnızca biri yakalar (596 özellik modeli, 734 dil
 modeli). Puanları birleştirmenin kazancı buradan gelir.
 
 ## 10. Açıklanabilirlik
@@ -514,50 +547,189 @@ Bu açığı kapatmak için modelin dışında, açıkça görülebilen bir kura
 - adreste bir kamu hizmetinin adı geçiyor (MHRS, e-Nabız, e-Devlet, UYAP, e-Okul, ÖSYM, SGK, GİB, NVİ, EGM, MEB)
   ama adres resmi bir uzantıyla bitmiyorsa
 
-uyarı bulgusu üretilir ve model puanı düşük olsa bile düzey **en az Orta risk** gösterilir. Puan değiştirilmez;
+uyarı bulgusu üretilir ve model puanı düşük olsa bile düzey **en az Orta risk** gösterilir. İki kalıp birlikte
+görülürse (hizmet adı + taklit ya da benzetilmiş uzantı; örneğin `mhrs.gov.com`, `mhrs.gosv.tr`) düzey
+**Yüksek risk** olur. Puan değiştirilmez;
 panelde ve API yanıtında (`kural_korumasi`) kuralın devreye girdiği açıkça belirtilir.
 
-Bu kuralın test verisindeki etkisi ölçülmüştür: normal testteki 7.214 meşru adresin 0 tanesi,
-2.677 oltalama adresinin 0 tanesi kurala uymaktadır (zamansal testte 0 oltalama adresi).
-Yani kural, ölçülen yanlış alarm oranını değiştirmemektedir; ancak test verisinde bu türden örnek bulunmadığı için
-**yararı da ölçülememiştir**. Kural, verinin kapsamadığı bilinen bir saldırı kalıbına karşı elle eklenmiş bir
+Bu kuralın test verisindeki etkisi ölçülmüştür: normal testteki 11.009 meşru adresin 0 tanesi,
+6.078 oltalama adresinin 11 tanesi kurala uymaktadır (zamansal testte 4 oltalama adresi).
+Yani kural, ölçülen yanlış alarm oranını değiştirmemektedir; ancak test verisinde bu türden örnek çok az olduğu için
+**yararı da güvenilir biçimde ölçülememiştir**. Kural, verinin kapsamadığı bilinen bir saldırı kalıbına karşı elle eklenmiş bir
 güvencedir ve yalnızca listesindeki kurumları tanır.
 
 Ortalama mutlak SHAP değerine göre en etkili on özellik:
 
 | Sıra | Özellik | Ortalama mutlak katkı |
 |---|---|---|
-| 1 | www öneki (`has_www`) | 1,356 |
-| 2 | Ana bilgisayar adı uzunluğu (`host_length`) | 0,845 |
-| 3 | Yol uzunluğu (`path_length`) | 0,491 |
-| 4 | Ana bilgisayar adı karakter entropisi (`host_entropy`) | 0,481 |
-| 5 | URL karakter entropisi (`url_entropy`) | 0,354 |
-| 6 | Kayıtlı alan adı uzunluğu (`domain_length`) | 0,344 |
-| 7 | Rakam oranı (`digit_ratio`) | 0,343 |
-| 8 | Yaygın üst düzey alan adı (com, org, net...) (`tld_is_legacy`) | 0,340 |
-| 9 | Alt alan adı derinliği (`subdomain_depth`) | 0,294 |
-| 10 | Tire sayısı (`num_hyphens`) | 0,292 |
+| 1 | www öneki (`has_www`) | 1,128 |
+| 2 | Ana bilgisayar adı uzunluğu (`host_length`) | 0,705 |
+| 3 | Kötüye kullanımı sık görülen üst düzey alan adı (`tld_is_abused`) | 0,605 |
+| 4 | Yol uzunluğu (`path_length`) | 0,567 |
+| 5 | Ülke kodlu üst düzey alan adı (`tld_is_country`) | 0,399 |
+| 6 | Kayıtlı alan adı uzunluğu (`domain_length`) | 0,398 |
+| 7 | Ana bilgisayar adı karakter entropisi (`host_entropy`) | 0,391 |
+| 8 | Yaygın üst düzey alan adı (com, org, net...) (`tld_is_legacy`) | 0,364 |
+| 9 | URL karakter entropisi (`url_entropy`) | 0,315 |
+| 10 | Tire sayısı (`num_hyphens`) | 0,281 |
 
 ## 11. Kurulum
 
-Gereksinimler: Windows 10 veya 11, Python 3.12. Dil modeli için NVIDIA GPU önerilir; GPU yoksa CPU'da da
-çalışır, yalnızca daha yavaştır.
+Bu bölüm, depoyu ilk kez gören birinin sistemi sıfırdan çalıştırabilmesi için adım adım yazılmıştır. Komutlar
+Windows PowerShell içindir; Linux ve macOS farkları adımların altında verilmiştir. Depoda eğitilmiş modeller hazır
+geldiği için **yeniden eğitim gerekmez**; kurulum yaklaşık 10 dakika sürer (çoğu indirme süresidir).
+
+### 11.1 Gereksinimler
+
+| Gereksinim | Ayrıntı |
+|---|---|
+| İşletim sistemi | Windows 10/11 (geliştirme ortamı). Linux ve macOS'ta da çalışır. |
+| Python | **3.12** (64 bit). Başka sürümlerde kayıtlı modeller yüklenmeyebilir. |
+| Git | Depoyu indirmek için. |
+| Disk | Yaklaşık 6 GB (paketler ~4 GB, dil modeli ~1 GB, depo ~0,2 GB). |
+| Bellek | En az 8 GB RAM. |
+| Ekran kartı | İsteğe bağlı. NVIDIA GPU (en az 2 GB bellek, güncel sürücü) varsa dil modeli hızlı çalışır. GPU yoksa sistem CPU'da da çalışır. |
+| İnternet | Yalnızca kurulumda (paketler ve dil modeli). Sonrasında servis çevrimdışı çalışır. |
+
+Python kurulu mu, sürümü ne?
 
 ```powershell
-cd oltalama-tespit
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-# GPU'lu PyTorch (CUDA 12.4). GPU yoksa: .venv\Scripts\python -m pip install torch
-.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
+py -3.12 --version      # Python 3.12.x yazmalı
+git --version
 ```
 
-Dil modeli ilk kullanımda Hugging Face'ten indirilir (yaklaşık 1 GB). İndirme klasörünü proje içine almak için:
+Python yoksa <https://www.python.org/downloads/> adresinden 3.12 sürümünü kurun; kurulum penceresinde
+**"Add python.exe to PATH"** kutusunu işaretleyin. Git yoksa <https://git-scm.com/downloads> adresinden kurun.
+
+### 11.2 Depoyu indirme
+
+```powershell
+git clone https://github.com/iremmenken/domain-kanca.git
+cd domain-kanca
+```
+
+Git kullanmak istemeyenler GitHub sayfasındaki **Code > Download ZIP** ile indirip klasörü açabilir. Bundan sonraki
+bütün komutlar depo kökünde (içinde `baslat.bat` olan klasörde) çalıştırılır.
+
+### 11.3 Sanal ortam ve paketler
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install --upgrade pip
+.venv\Scripts\python -m pip install -r requirements-serve.txt
+```
+
+`requirements-serve.txt` servisi çalıştırmak için gereken paketleri **modellerin eğitildiği sürümlerle** kurar
+(kayıtlı modeller paket sürümüne duyarlıdır). Modelleri yeniden eğitmek, not defterlerini ya da testleri çalıştırmak
+istiyorsanız ek olarak:
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+PowerShell betik çalıştırmayı engellerse sanal ortamı etkinleştirmeye gerek yoktur; yukarıdaki gibi
+`.venv\Scripts\python` yolunu doğrudan kullanmak yeterlidir.
+
+Linux / macOS:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements-serve.txt
+```
+
+### 11.4 PyTorch (dil modeli için)
+
+Ekran kartınıza göre **yalnızca birini** kurun:
+
+```powershell
+# NVIDIA GPU varsa (CUDA 12.4):
+.venv\Scripts\python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+
+# GPU yoksa (yalnızca CPU):
+.venv\Scripts\python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+```
+
+GPU'nun görüldüğünü denetlemek için:
+
+```powershell
+.venv\Scripts\python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+# GPU'lu kurulumda sonda True yazmalı
+```
+
+`False` yazıyorsa ekran kartı sürücüsünü güncelleyin (`nvidia-smi` komutu çalışmalı) ve PyTorch'u GPU satırıyla
+yeniden kurun. GPU olmadan da devam edebilirsiniz.
+
+### 11.5 Dil modelini indirme
+
+Dil modeli (Qwen2.5-0.5B-Instruct, yaklaşık 1 GB) Hugging Face'ten bir kez indirilir ve proje içindeki `.cache\hf`
+klasörüne kaydedilir. Sonraki açılışlarda internet gerekmez.
 
 ```powershell
 $env:HF_HOME = "$PWD\.cache\hf"
+.venv\Scripts\python -c "from transformers import AutoModelForCausalLM, AutoTokenizer; n='Qwen/Qwen2.5-0.5B-Instruct'; AutoTokenizer.from_pretrained(n); AutoModelForCausalLM.from_pretrained(n); print('indirildi')"
 ```
 
-Depoda eğitilmiş modeller hazır gelir (`models/1.0.0+veri.2026-12-19/`); servisi çalıştırmak için yeniden eğitim gerekmez.
+Bu adımı atlarsanız model ilk başlatmada kendiliğinden indirilir; yalnızca ilk açılış uzun sürer.
+
+Dil modelini hiç kullanmak istemiyorsanız (indirme yok, PyTorch gerekmez) servisi yalnızca özellik modeliyle
+başlatabilirsiniz: `$env:PHISHDET_SYSTEM = "features"`. Bu durumda yanıt süresi kısalır, başarı bir miktar düşer
+(bkz. bölüm 8).
+
+### 11.6 Kurulumu doğrulama
+
+```powershell
+.venv\Scripts\python -m pytest -q          # (requirements.txt kuruluysa) bütün testler geçmeli
+.venv\Scripts\python -c "from phishdet.predictor import Predictor, latest_model_dir; p = Predictor(latest_model_dir()); r = p.predict('https://mhrs.gov.com/giris'); print(r['risk_puani'], r['duzey'])"
+```
+
+İkinci komut bir risk puanı ve düzey yazıyorsa kurulum tamamdır.
+
+### 11.7 İlk çalıştırma
+
+Depo kökündeki **`baslat.bat`** dosyasına çift tıklayın (ya da PowerShell'de `.\baslat.bat`). Pencerede
+"Model yukleniyor" yazısından sonra panel tarayıcıda kendiliğinden açılır: <http://127.0.0.1:8000/>.
+Durdurmak için pencerede `Ctrl+C` yapın. Ayrıntılar bölüm 12'dedir.
+
+### 11.8 Sık karşılaşılan sorunlar
+
+| Belirti | Neden ve çözüm |
+|---|---|
+| `[HATA] Sanal ortam bulunamadi: .venv` | 11.3 adımı yapılmamış ya da komutlar depo kökünde çalıştırılmamış. |
+| `py` komutu bulunamıyor | Python kurulu değil ya da PATH'e eklenmemiş. `python --version` deneyin; gerekirse Python'u yeniden kurun. |
+| `Servis baslatilamadi. Kapi 8000 kullaniliyor olabilir` | Başka bir program 8000 kapısını kullanıyor. `$env:PHISHDET_PORT = "8010"` yazıp yeniden başlatın. |
+| Model yüklenirken sürüm uyarısı ya da `joblib` hatası | Paket sürümleri farklı. `requirements-serve.txt` ile yeniden kurun; Python 3.12 kullandığınızdan emin olun. |
+| `torch.cuda.is_available()` False | Sürücü eski ya da CPU sürümü kurulmuş. 11.4 adımındaki GPU satırıyla yeniden kurun. Sistem CPU'da da çalışır. |
+| `CUDA out of memory` | Ekran kartı belleği başka bir programca dolu. Programı kapatın ya da `$env:PHISHDET_DEVICE = "cpu"` ile başlatın. |
+| İlk açılış çok uzun sürüyor | Dil modeli indiriliyor (yaklaşık 1 GB). Bir kez olur. |
+| Dil modeli indirilemiyor (çevrimdışı ortam) | `.cache\hf` klasörünü internet olan bir bilgisayardan kopyalayın ya da `PHISHDET_SYSTEM=features` ile başlatın. |
+| Panelde Türkçe harfler bozuk | Tarayıcı önbelleğini yenileyin (`Ctrl+F5`). Konsolda bozuksa `chcp 65001` yazın. |
+
+### 11.9 Ortam değişkenleri
+
+| Değişken | Varsayılan | Görevi |
+|---|---|---|
+| `PHISHDET_PORT` | `8000` | `baslat.bat` için kapı numarası |
+| `PHISHDET_SYSTEM` | seçilen sistem | `features`, `llm`, `cascade` ya da `ensemble` |
+| `PHISHDET_DEVICE` | varsa GPU | `cpu` yazılırsa dil modeli CPU'da çalışır |
+| `PHISHDET_MODEL_DIR` | en yeni model | Kullanılacak model klasörü (`models/<sürüm>`) |
+| `PHISHDET_PUBLIC` | kapalı | `1` ise canlı ortam ayarları (istek sınırı, kısıtlı toplu denetim) |
+| `PHISHDET_RATE_LIMIT` | kapalı | Dakikada izin verilen istek sayısı |
+| `PHISHDET_BATCH_MAX` | `200` | Toplu denetimde en çok adres |
+| `PHISHDET_NO_BROWSER` | kapalı | `1` ise tarayıcı kendiliğinden açılmaz |
+| `HF_HOME` | `.cache\hf` | Dil modelinin indirildiği klasör |
+
+### 11.10 Docker ile (isteğe bağlı)
+
+Python kurmadan, GPU'suz çalıştırmak için:
+
+```bash
+docker build -t domain-kanca .
+docker run --rm -p 7860:7860 domain-kanca
+# panel: http://127.0.0.1:7860/
+```
+
+İmaj dil modelini içine gömer ve canlı ortam ayarlarıyla (kademeli yapı, CPU, istek sınırı) çalışır.
 
 ## 12. Çalıştırma
 
@@ -730,13 +902,14 @@ gecikmesi 200 ms hedefinin üzerindedir (geliştirme makinesinde 2 çekirdekle 2
 $py = ".venv\Scripts\python"
 & $py -m phishdet.data.download                         # data/raw/<tarih>/ + manifest.json (SHA-256)
 & $py -m phishdet.data.crawl_benign data\raw\<tarih>    # Tranco ana sayfalarından meşru tam adresler
+& $py -m phishdet.data.download_tr --version <yeni tarih> --base <tarih>   # USOM oltalama kayıtları + .tr meşru siteler
 & $py -m phishdet.data.prepare data\raw\<tarih>         # temizleme + bölmeler + stats.json
 & $py -m phishdet.train <tarih>                         # modeller + puanlar (dil modeli olmadan: --skip-llm)
-& $py -m phishdet.evaluate "1.0.0+veri.<tarih>"         # ölçütler, eşikler, gecikme, seçim, deney raporu
-& $py -m phishdet.analysis "1.0.0+veri.<tarih>"         # derin analiz
-& $py -m phishdet.report "1.0.0+veri.<tarih>"           # raporu derin analiz bölümüyle yeniden üretir
-& $py scripts\make_notebooks.py "1.0.0+veri.<tarih>"    # not defterlerini üretir ve çalıştırır
-& $py scripts\readme_uret.py "1.0.0+veri.<tarih>"       # bu dosyayı güncel sayılarla yeniden yazar
+& $py -m phishdet.evaluate "1.1.0+veri.<tarih>"         # ölçütler, eşikler, gecikme, seçim, deney raporu
+& $py -m phishdet.analysis "1.1.0+veri.<tarih>" --onceki "<önceki sürüm>"   # derin analiz (+ önceki modelle karşılaştırma)
+& $py -m phishdet.report "1.1.0+veri.<tarih>"           # raporu derin analiz bölümüyle yeniden üretir
+& $py scripts\make_notebooks.py "1.1.0+veri.<tarih>"    # not defterlerini üretir ve çalıştırır
+& $py scripts\readme_uret.py "1.1.0+veri.<tarih>"       # bu dosyayı güncel sayılarla yeniden yazar
 ```
 
 | Çıktı | İçerik |
@@ -752,10 +925,10 @@ $py = ".venv\Scripts\python"
 | `notebooks/` | Çalıştırılmış üç not defteri |
 
 **Sürümleme.** Veri sürümü indirme tarihidir. Model sürümü `paket sürümü + veri sürümü` biçimindedir
-(`1.0.0+veri.2026-12-19`). Kod, özellik şeması ve deney ayarları Git ile sürümlenir; ham veri ve büyük model dosyaları
+(`1.1.0+veri.2026-12-20`). Kod, özellik şeması ve deney ayarları Git ile sürümlenir; ham veri ve büyük model dosyaları
 `.gitignore` ile dışarıda tutulur, yalnızca servisin çalışması için gereken iki model dosyası depodadır.
 PhishTank verisi sürekli değiştiği için bugün indirilen veriyle sayılar birebir aynı çıkmaz; bu depodaki
-sonuçlar `2026-12-19` tarihli indirmeye aittir.
+sonuçlar `2026-12-20` tarihli indirmeye aittir.
 
 ## 19. Testler
 
@@ -847,6 +1020,7 @@ oltalama-tespit/
 | Kaynak | Kullanımı |
 |---|---|
 | [PhishTank](https://phishtank.org/) | Doğrulanmış oltalama adresleri |
+| [T.C. Siber Güvenlik Başkanlığı (USOM) zararlı bağlantılar listesi](https://siberguvenlik.gov.tr/zararli-baglantilar) | Türkiye'de bildirilen oltalama adresleri |
 | [Tranco](https://tranco-list.eu/) (Le Pochat ve ark., NDSS 2019) | Meşru alan adları sıralaması |
 | [Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) | Yerel dil modeli |
 | scikit-learn, LightGBM (Ke ve ark., 2017) | Sınıflandırıcılar |
